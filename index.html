@@ -1,0 +1,2182 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>雑学電卓</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+  <link href="./tailwind.css" rel="stylesheet">
+  <style>
+    /* カスタムスクロールバーとアニメーション */
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      font-family: 'Inter', 'Noto Sans JP', sans-serif;
+      transition: background-color 0.25s ease, color 0.25s ease;
+    }
+
+    /* キャレット（点滅カーソル）アニメーション */
+    @keyframes caretBlink {
+      0%, 49% { opacity: 1; }
+      50%, 100% { opacity: 0; }
+    }
+    .calc-caret {
+      display: inline-block;
+      width: 2.5px;
+      height: 1.35em;
+      background-color: #3b82f6;
+      vertical-align: middle;
+      margin: 0 1px;
+      border-radius: 2px;
+      animation: caretBlink 1s infinite;
+    }
+    .dark .calc-caret {
+      background-color: #60a5fa;
+    }
+
+    /* 式内の各トークン・文字のホバー効果 */
+    .expr-char {
+      display: inline-block;
+      padding: 2px 0.5px;
+      border-radius: 3px;
+      cursor: text;
+      transition: background-color 0.1s;
+    }
+    .expr-char:hover {
+      background-color: rgba(59, 130, 246, 0.18);
+    }
+
+    /* スクロールバー非表示ユーティリティ */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+
+    /* 公式代入ウィンドウのスクロールバー（ダークモード） */
+    .dark #formulaModal .formula-scrollbar {
+      scrollbar-color: #52525b #171717;
+    }
+    .dark #formulaModal .formula-scrollbar::-webkit-scrollbar-track {
+      background-color: #171717;
+    }
+    .dark #formulaModal .formula-scrollbar::-webkit-scrollbar-thumb {
+      background-color: #52525b;
+      border: 2px solid #171717;
+      border-radius: 9999px;
+    }
+    .dark #formulaModal .formula-scrollbar::-webkit-scrollbar-thumb:hover {
+      background-color: #737373;
+    }
+
+    /* キーボタンの押下感 */
+    .calc-btn {
+      transition: transform 0.08s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+      user-select: none;
+    }
+    .calc-btn:active:not(:disabled) {
+      transform: scale(0.95);
+    }
+    .calc-btn:disabled {
+      opacity: 0.35;
+      cursor: not-allowed;
+    }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-900 dark:bg-[#2f2b3a] dark:text-neutral-100 min-h-screen flex flex-col items-center justify-center p-2 sm:p-4">
+
+  <!-- メイン電卓コンテナ -->
+  <div id="appContainer" class="w-full max-w-2xl bg-white dark:bg-black border border-slate-200 dark:border-neutral-800 rounded-3xl shadow-2xl overflow-hidden flex flex-col transition-colors duration-200">
+
+    <!-- 1. トップバー：タブ管理 & 履歴ボタン -->
+    <div class="bg-slate-50 dark:bg-neutral-900 border-b border-slate-200 dark:border-neutral-800 px-3 py-2 flex items-center gap-2">
+      <!-- 履歴トグルボタン -->
+      <button id="toggleHistoryBtn" title="計算履歴を表示/非表示" class="calc-btn flex-shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs sm:text-sm font-medium bg-white dark:bg-neutral-800 border border-slate-200 dark:border-neutral-700 text-slate-700 dark:text-neutral-200 hover:bg-blue-50 dark:hover:bg-neutral-700 shadow-sm">
+        <svg class="w-4 h-4 text-blue-600 dark:text-blue-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+        </svg>
+        <span>履歴</span>
+        <span id="historyBadge" class="px-1.5 py-0.2 text-[10px] rounded-full bg-blue-100 dark:bg-blue-900/60 text-blue-700 dark:text-blue-300 font-bold">0</span>
+      </button>
+
+      <!-- タブスクロールリスト -->
+      <button id="scrollTabsLeftBtn" type="button" title="前のタブへ移動" aria-label="前のタブへ移動" disabled class="calc-btn flex-shrink-0 w-6 h-8 rounded-lg flex items-center justify-center text-lg font-bold bg-white dark:bg-neutral-800 border border-slate-200 dark:border-neutral-700 text-slate-600 dark:text-neutral-300 hover:bg-slate-100 dark:hover:bg-neutral-700 disabled:opacity-30 disabled:cursor-not-allowed">
+        ‹
+      </button>
+      <div id="tabsList" class="min-w-0 flex-1 flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
+        <!-- JSで動的生成 -->
+      </div>
+      <button id="scrollTabsRightBtn" type="button" title="次のタブへ移動" aria-label="次のタブへ移動" disabled class="calc-btn flex-shrink-0 w-6 h-8 rounded-lg flex items-center justify-center text-lg font-bold bg-white dark:bg-neutral-800 border border-slate-200 dark:border-neutral-700 text-slate-600 dark:text-neutral-300 hover:bg-slate-100 dark:hover:bg-neutral-700 disabled:opacity-30 disabled:cursor-not-allowed">
+        ›
+      </button>
+
+      <!-- 新規タブ追加ボタン -->
+      <button id="addTabBtn" title="新しい計算タブを追加" class="calc-btn flex-shrink-0 w-8 h-8 rounded-xl flex items-center justify-center bg-blue-600 hover:bg-blue-700 text-white font-bold shadow-sm">
+        +
+      </button>
+    </div>
+
+    <!-- 履歴ドロワー（タブと一緒に展開表示） -->
+    <div id="historyPanel" class="hidden bg-slate-100/90 dark:bg-neutral-900/95 border-b border-slate-200 dark:border-neutral-800 px-4 py-3 max-h-56 overflow-y-auto">
+      <div class="flex items-center justify-between mb-2">
+        <span class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-neutral-400">計算履歴（クリックで現在の式に挿入）</span>
+        <button id="clearHistoryBtn" class="text-xs text-rose-600 dark:text-rose-400 hover:underline font-medium">履歴を全消去</button>
+      </div>
+      <div id="historyList" class="space-y-1.5">
+        <p class="text-xs text-slate-400 dark:text-neutral-500 text-center py-4">まだ計算履歴がありません</p>
+      </div>
+    </div>
+
+    <!-- 2. メインディスプレイエリア -->
+    <div class="relative bg-white dark:bg-black px-4 pt-12 pb-4 sm:px-6 sm:pt-12 sm:pb-5 border-b border-slate-200 dark:border-neutral-800">
+      
+      <!-- 左上固定：ライトモード(☼) / ダークモード(☽) 切り替えボタン -->
+      <div class="absolute top-3 left-3 sm:left-4 flex items-center gap-1 bg-slate-100 dark:bg-neutral-900 p-1 rounded-xl border border-slate-200 dark:border-neutral-800 shadow-sm z-10">
+        <button id="lightModeBtn" title="ライトモード (白背景・黒文字)" class="calc-btn w-8 h-7 rounded-lg flex items-center justify-center text-base font-bold transition-colors bg-white text-amber-500 shadow-sm">
+          ☼
+        </button>
+        <button id="darkModeBtn" title="ダークモード (黒背景・白文字)" class="calc-btn w-8 h-7 rounded-lg flex items-center justify-center text-base font-bold transition-colors text-slate-500 dark:text-neutral-400">
+          ☽
+        </button>
+      </div>
+
+      <!-- 右上：現在のタブメモ表示 & モードバッジ -->
+      <div class="absolute top-3.5 right-4 flex items-center gap-2">
+        <span id="modeIndicator" class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+          関数・標準モード (DEG)
+        </span>
+        <button id="renameActiveTabBtn" title="現在のタブ名（メモ）を編集" class="flex items-center gap-1 text-xs text-slate-500 dark:text-neutral-400 hover:text-blue-600 dark:hover:text-blue-400 bg-slate-100 dark:bg-neutral-900 px-2.5 py-1 rounded-lg border border-slate-200 dark:border-neutral-800">
+          <span id="activeTabTitleDisplay" class="max-w-[110px] sm:max-w-[160px] truncate font-medium">計算メモ 1</span>
+          <span>✎</span>
+        </button>
+      </div>
+
+      <!-- 基数変換モード時のステータス表示バー -->
+      <div id="baseStatusBanner" class="hidden -mx-2 mb-2 px-3 py-1.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800 flex items-center justify-between text-xs" style="margin-top:10px;">
+        <div class="flex items-center gap-2">
+          <span class="font-bold text-indigo-700 dark:text-indigo-300">基数変換モード:</span>
+          <span id="baseStepGuide" class="text-slate-700 dark:text-neutral-200">右の基数ボタン (2, 8, 10, 16) から入力元の進数を選択してください</span>
+        </div>
+        <span id="currentBaseBadge" class="px-2 py-0.5 rounded bg-indigo-600 text-white font-mono font-bold">未選択</span>
+      </div>
+
+      <!-- 数式入力ディスプレイ（途中編集・クリックカーソル対応） -->
+      <div id="expressionViewport" class="w-full overflow-x-auto no-scrollbar py-2 min-h-[3.4rem] flex items-center justify-end cursor-text select-none" title="文字の間をクリックしてカーソルを移動できます">
+        <div id="expressionContainer" class="font-mono text-2xl sm:text-3xl tracking-tight whitespace-nowrap text-slate-900 dark:text-white flex items-center">
+          <!-- JSで文字とキャレットを描画 -->
+        </div>
+      </div>
+
+      <!-- リアルタイムプレビュー / 計算結果 / エラー表示 -->
+      <div class="mt-1 flex items-center justify-between min-h-[2.2rem]">
+        <div id="statusMessage" class="text-xs sm:text-sm font-medium text-rose-600 dark:text-rose-400 truncate pr-2"></div>
+        <div class="flex items-center gap-2 ml-auto">
+          <button id="copyResultBtn" title="結果をコピー" class="hidden text-xs px-2 py-1 rounded-lg bg-slate-100 dark:bg-neutral-800 text-slate-600 dark:text-neutral-300 hover:bg-slate-200 dark:hover:bg-neutral-700">
+            コピー
+          </button>
+          <div id="resultDisplay" class="font-mono text-xl sm:text-2xl font-bold text-blue-600 dark:text-blue-400 text-right break-all">
+            0
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 3. 機能コントロールバー（カーソル移動・公式代入・基数変換切替） -->
+    <div class="bg-slate-50 dark:bg-neutral-900 px-3 py-2.5 border-b border-slate-200 dark:border-neutral-800 flex flex-wrap items-center justify-between gap-2">
+      <!-- 左側：途中編集用カーソル移動ボタン -->
+      <div class="flex items-center gap-1">
+        <button id="cursorHomeBtn" title="先頭へ移動" class="calc-btn px-2 py-1.5 rounded-lg bg-white dark:bg-black border border-slate-200 dark:border-neutral-700 text-xs font-mono font-bold text-slate-700 dark:text-neutral-200 hover:bg-slate-100 dark:hover:bg-neutral-700">
+          |◀
+        </button>
+        <button id="cursorLeftBtn" title="カーソルを左へ (←)" class="calc-btn px-3 py-1.5 rounded-lg bg-white dark:bg-black border border-slate-200 dark:border-neutral-700 text-sm font-bold text-slate-700 dark:text-neutral-200 hover:bg-slate-100 dark:hover:bg-neutral-700">
+          ←
+        </button>
+        <button id="cursorRightBtn" title="カーソルを右へ (→)" class="calc-btn px-3 py-1.5 rounded-lg bg-white dark:bg-black border border-slate-200 dark:border-neutral-700 text-sm font-bold text-slate-700 dark:text-neutral-200 hover:bg-slate-100 dark:hover:bg-neutral-700">
+          →
+        </button>
+        <button id="cursorEndBtn" title="末尾へ移動" class="calc-btn px-2 py-1.5 rounded-lg bg-white dark:bg-black border border-slate-200 dark:border-neutral-700 text-xs font-mono font-bold text-slate-700 dark:text-neutral-200 hover:bg-slate-100 dark:hover:bg-neutral-700">
+          ▶|
+        </button>
+      </div>
+
+      <!-- 右側：公式代入ボタン & 基変モードボタン + n(2,8,10,16)ボタン -->
+      <div class="flex items-center gap-1.5 flex-wrap">
+        <!-- 公式（関数代入）ボタン -->
+        <button id="openFormulaModalBtn" class="calc-btn flex items-center gap-1 px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs sm:text-sm font-bold shadow-sm">
+          <span>ƒ(x) 公式代入</span>
+        </button>
+
+        <!-- 基変（基数変換）トグルボタン -->
+        <button id="toggleBaseModeBtn" class="calc-btn px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-bold shadow-sm">
+          基変
+        </button>
+
+        <!-- 基変モード時のみ右側に展開される n(2, 8, 10, 16) ボタン群 -->
+        <div id="baseRadixGroup" class="hidden flex items-center gap-1 bg-indigo-100 dark:bg-indigo-900 p-1 rounded-xl border border-indigo-300 dark:border-indigo-700">
+          <button data-radix="2" class="radix-btn calc-btn px-2.5 py-1 rounded-lg text-xs font-mono font-bold bg-white dark:bg-neutral-800 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-600 hover:text-white">2</button>
+          <button data-radix="8" class="radix-btn calc-btn px-2.5 py-1 rounded-lg text-xs font-mono font-bold bg-white dark:bg-neutral-800 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-600 hover:text-white">8</button>
+          <button data-radix="10" class="radix-btn calc-btn px-2.5 py-1 rounded-lg text-xs font-mono font-bold bg-white dark:bg-neutral-800 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-600 hover:text-white">10</button>
+          <button data-radix="16" class="radix-btn calc-btn px-2.5 py-1 rounded-lg text-xs font-mono font-bold bg-white dark:bg-neutral-800 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-600 hover:text-white">16</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 4. キーパッドエリア -->
+    <div class="p-3 sm:p-4 bg-white dark:bg-black">
+      
+
+      <!-- 関数電卓キー群（必須要件ボタン網羅） -->
+      <div id="scientificKeypad" class="grid grid-cols-5 sm:grid-cols-7 gap-1.5 sm:gap-2 mb-2.5">
+        <button data-func="sin()" title="サイン（正弦）" class="sci-key calc-btn py-2.5 rounded-xl font-mono text-xs sm:text-sm font-semibold bg-slate-100 dark:bg-neutral-900 text-slate-800 dark:text-neutral-200 hover:bg-slate-200 dark:hover:bg-neutral-800 border border-slate-200/70 dark:border-neutral-800">sin()</button>
+        <button data-func="cos()" title="コサイン（余弦）" class="sci-key calc-btn py-2.5 rounded-xl font-mono text-xs sm:text-sm font-semibold bg-slate-100 dark:bg-neutral-900 text-slate-800 dark:text-neutral-200 hover:bg-slate-200 dark:hover:bg-neutral-800 border border-slate-200/70 dark:border-neutral-800">cos()</button>
+        <button data-func="tan()" title="タンジェント（正接）" class="sci-key calc-btn py-2.5 rounded-xl font-mono text-xs sm:text-sm font-semibold bg-slate-100 dark:bg-neutral-900 text-slate-800 dark:text-neutral-200 hover:bg-slate-200 dark:hover:bg-neutral-800 border border-slate-200/70 dark:border-neutral-800">tan()</button>
+        <button data-func="log₂()" title="底が2の対数" class="sci-key calc-btn py-2.5 rounded-xl font-mono text-xs sm:text-sm font-semibold bg-slate-100 dark:bg-neutral-900 text-slate-800 dark:text-neutral-200 hover:bg-slate-200 dark:hover:bg-neutral-800 border border-slate-200/70 dark:border-neutral-800">log₂()</button>
+        <button data-func="log₁₀()" title="底が10の対数" class="sci-key calc-btn py-2.5 rounded-xl font-mono text-xs sm:text-sm font-semibold bg-slate-100 dark:bg-neutral-900 text-slate-800 dark:text-neutral-200 hover:bg-slate-200 dark:hover:bg-neutral-800 border border-slate-200/70 dark:border-neutral-800">log₁₀()</button>
+        
+        <button data-insert="^" title="xのy乗 (xを入力後に押してyを入力)" class="sci-key calc-btn py-2.5 rounded-xl font-mono text-xs sm:text-sm font-semibold bg-slate-100 dark:bg-neutral-900 text-slate-800 dark:text-neutral-200 hover:bg-slate-200 dark:hover:bg-neutral-800 border border-slate-200/70 dark:border-neutral-800">xʸ</button>
+        <button data-insert="^2" title="xの2乗" class="sci-key calc-btn py-2.5 rounded-xl font-mono text-xs sm:text-sm font-semibold bg-slate-100 dark:bg-neutral-900 text-slate-800 dark:text-neutral-200 hover:bg-slate-200 dark:hover:bg-neutral-800 border border-slate-200/70 dark:border-neutral-800">x²</button>
+        <button data-insert="^3" title="xの3乗" class="sci-key calc-btn py-2.5 rounded-xl font-mono text-xs sm:text-sm font-semibold bg-slate-100 dark:bg-neutral-900 text-slate-800 dark:text-neutral-200 hover:bg-slate-200 dark:hover:bg-neutral-800 border border-slate-200/70 dark:border-neutral-800">x³</button>
+        <button data-insert="√" title="n乗根: 例 3√(8)=2, または √(9)=3" class="sci-key calc-btn py-2.5 rounded-xl font-mono text-xs sm:text-sm font-semibold bg-slate-100 dark:bg-neutral-900 text-slate-800 dark:text-neutral-200 hover:bg-slate-200 dark:hover:bg-neutral-800 border border-slate-200/70 dark:border-neutral-800">ⁿ√x</button>
+        <button data-insert="!" title="階乗 n!" class="sci-key calc-btn py-2.5 rounded-xl font-mono text-xs sm:text-sm font-semibold bg-slate-100 dark:bg-neutral-900 text-slate-800 dark:text-neutral-200 hover:bg-slate-200 dark:hover:bg-neutral-800 border border-slate-200/70 dark:border-neutral-800">!</button>
+        <button data-insert="π" title="円周率 π (括弧内では180)" class="sci-key calc-btn py-2.5 rounded-xl font-mono text-xs sm:text-sm font-semibold bg-slate-100 dark:bg-neutral-900 text-slate-800 dark:text-neutral-200 hover:bg-slate-200 dark:hover:bg-neutral-800 border border-slate-200/70 dark:border-neutral-800">π</button>
+        <button data-insert="(" class="sci-key calc-btn py-2.5 rounded-xl font-mono text-xs sm:text-sm font-semibold bg-slate-100 dark:bg-neutral-900 text-slate-800 dark:text-neutral-200 hover:bg-slate-200 dark:hover:bg-neutral-800 border border-slate-200/70 dark:border-neutral-800">(</button>
+        <button data-insert=")" class="sci-key calc-btn py-2.5 rounded-xl font-mono text-xs sm:text-sm font-semibold bg-slate-100 dark:bg-neutral-900 text-slate-800 dark:text-neutral-200 hover:bg-slate-200 dark:hover:bg-neutral-800 border border-slate-200/70 dark:border-neutral-800">)</button>
+        <button data-insert="Ans" title="直前の計算結果" class="sci-key calc-btn py-2.5 rounded-xl font-mono text-xs sm:text-sm font-semibold bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900/60 border border-blue-200/70 dark:border-blue-900 col-span-2 sm:col-span-1">Ans</button>
+      </div>
+
+      <!-- 16進数専用キー（基数変換モードの16進数時のみ有効化・表示） -->
+      <div id="hexKeypadRow" class="hidden grid grid-cols-6 gap-1.5 sm:gap-2 mb-2">
+        <button data-insert="A" class="hex-key calc-btn py-2 rounded-xl font-mono font-bold text-sm bg-slate-50 dark:bg-neutral-900 text-slate-900 dark:text-white hover:bg-slate-100 dark:hover:bg-neutral-800 border border-slate-200/80 dark:border-neutral-800">A</button>
+        <button data-insert="B" class="hex-key calc-btn py-2 rounded-xl font-mono font-bold text-sm bg-slate-50 dark:bg-neutral-900 text-slate-900 dark:text-white hover:bg-slate-100 dark:hover:bg-neutral-800 border border-slate-200/80 dark:border-neutral-800">B</button>
+        <button data-insert="C" class="hex-key calc-btn py-2 rounded-xl font-mono font-bold text-sm bg-slate-50 dark:bg-neutral-900 text-slate-900 dark:text-white hover:bg-slate-100 dark:hover:bg-neutral-800 border border-slate-200/80 dark:border-neutral-800">C</button>
+        <button data-insert="D" class="hex-key calc-btn py-2 rounded-xl font-mono font-bold text-sm bg-slate-50 dark:bg-neutral-900 text-slate-900 dark:text-white hover:bg-slate-100 dark:hover:bg-neutral-800 border border-slate-200/80 dark:border-neutral-800">D</button>
+        <button data-insert="E" class="hex-key calc-btn py-2 rounded-xl font-mono font-bold text-sm bg-slate-50 dark:bg-neutral-900 text-slate-900 dark:text-white hover:bg-slate-100 dark:hover:bg-neutral-800 border border-slate-200/80 dark:border-neutral-800">E</button>
+        <button data-insert="F" class="hex-key calc-btn py-2 rounded-xl font-mono font-bold text-sm bg-slate-50 dark:bg-neutral-900 text-slate-900 dark:text-white hover:bg-slate-100 dark:hover:bg-neutral-800 border border-slate-200/80 dark:border-neutral-800">F</button>
+      </div>
+
+      <!-- メインテンキー & 四則演算グリッド -->
+      <div class="grid grid-cols-4 gap-2 sm:gap-2.5">
+        <!-- Row 1 -->
+        <button data-insert="7" class="num-key calc-btn py-3.5 sm:py-4 rounded-2xl font-mono text-lg sm:text-xl font-bold bg-slate-50 dark:bg-neutral-900 text-slate-900 dark:text-white hover:bg-slate-100 dark:hover:bg-neutral-800 border border-slate-200/80 dark:border-neutral-800 shadow-sm">7</button>
+        <button data-insert="8" class="num-key calc-btn py-3.5 sm:py-4 rounded-2xl font-mono text-lg sm:text-xl font-bold bg-slate-50 dark:bg-neutral-900 text-slate-900 dark:text-white hover:bg-slate-100 dark:hover:bg-neutral-800 border border-slate-200/80 dark:border-neutral-800 shadow-sm">8</button>
+        <button data-insert="9" class="num-key calc-btn py-3.5 sm:py-4 rounded-2xl font-mono text-lg sm:text-xl font-bold bg-slate-50 dark:bg-neutral-900 text-slate-900 dark:text-white hover:bg-slate-100 dark:hover:bg-neutral-800 border border-slate-200/80 dark:border-neutral-800 shadow-sm">9</button>
+        <div class="grid grid-cols-2 gap-1.5">
+          <button id="delBtn" title="1文字削除 (Backspace)" class="calc-btn py-3.5 sm:py-4 rounded-2xl font-sans text-xs sm:text-sm font-bold bg-rose-100 dark:bg-rose-950/80 text-rose-700 dark:text-rose-300 hover:bg-rose-200 dark:hover:bg-rose-900 border border-rose-200 dark:border-rose-800 shadow-sm">DEL</button>
+          <button id="acBtn" title="全消去 (Esc)" class="calc-btn py-3.5 sm:py-4 rounded-2xl font-sans text-xs sm:text-sm font-bold bg-rose-600 hover:bg-rose-700 text-white shadow-sm">AC</button>
+        </div>
+
+        <!-- Row 2 -->
+        <button data-insert="4" class="num-key calc-btn py-3.5 sm:py-4 rounded-2xl font-mono text-lg sm:text-xl font-bold bg-slate-50 dark:bg-neutral-900 text-slate-900 dark:text-white hover:bg-slate-100 dark:hover:bg-neutral-800 border border-slate-200/80 dark:border-neutral-800 shadow-sm">4</button>
+        <button data-insert="5" class="num-key calc-btn py-3.5 sm:py-4 rounded-2xl font-mono text-lg sm:text-xl font-bold bg-slate-50 dark:bg-neutral-900 text-slate-900 dark:text-white hover:bg-slate-100 dark:hover:bg-neutral-800 border border-slate-200/80 dark:border-neutral-800 shadow-sm">5</button>
+        <button data-insert="6" class="num-key calc-btn py-3.5 sm:py-4 rounded-2xl font-mono text-lg sm:text-xl font-bold bg-slate-50 dark:bg-neutral-900 text-slate-900 dark:text-white hover:bg-slate-100 dark:hover:bg-neutral-800 border border-slate-200/80 dark:border-neutral-800 shadow-sm">6</button>
+        <div class="grid grid-cols-2 gap-1.5">
+          <button data-insert="*" class="op-key calc-btn py-3.5 sm:py-4 rounded-2xl font-mono text-lg font-bold bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/60 border border-blue-200/60 dark:border-blue-900">×</button>
+          <button data-insert="/" class="op-key calc-btn py-3.5 sm:py-4 rounded-2xl font-mono text-lg font-bold bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/60 border border-blue-200/60 dark:border-blue-900">÷</button>
+        </div>
+
+        <!-- Row 3 -->
+        <button data-insert="1" class="num-key calc-btn py-3.5 sm:py-4 rounded-2xl font-mono text-lg sm:text-xl font-bold bg-slate-50 dark:bg-neutral-900 text-slate-900 dark:text-white hover:bg-slate-100 dark:hover:bg-neutral-800 border border-slate-200/80 dark:border-neutral-800 shadow-sm">1</button>
+        <button data-insert="2" class="num-key calc-btn py-3.5 sm:py-4 rounded-2xl font-mono text-lg sm:text-xl font-bold bg-slate-50 dark:bg-neutral-900 text-slate-900 dark:text-white hover:bg-slate-100 dark:hover:bg-neutral-800 border border-slate-200/80 dark:border-neutral-800 shadow-sm">2</button>
+        <button data-insert="3" class="num-key calc-btn py-3.5 sm:py-4 rounded-2xl font-mono text-lg sm:text-xl font-bold bg-slate-50 dark:bg-neutral-900 text-slate-900 dark:text-white hover:bg-slate-100 dark:hover:bg-neutral-800 border border-slate-200/80 dark:border-neutral-800 shadow-sm">3</button>
+        <div class="grid grid-cols-2 gap-1.5">
+          <button data-insert="+" class="op-key calc-btn py-3.5 sm:py-4 rounded-2xl font-mono text-lg font-bold bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/60 border border-blue-200/60 dark:border-blue-900">+</button>
+          <button data-insert="-" class="op-key calc-btn py-3.5 sm:py-4 rounded-2xl font-mono text-lg font-bold bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/60 border border-blue-200/60 dark:border-blue-900">−</button>
+        </div>
+
+        <!-- Row 4 -->
+        <button data-insert="0" class="num-key calc-btn py-3.5 sm:py-4 rounded-2xl font-mono text-lg sm:text-xl font-bold bg-slate-50 dark:bg-neutral-900 text-slate-900 dark:text-white hover:bg-slate-100 dark:hover:bg-neutral-800 border border-slate-200/80 dark:border-neutral-800 shadow-sm">0</button>
+        <button data-insert="00" class="num-key calc-btn py-3.5 sm:py-4 rounded-2xl font-mono text-base sm:text-lg font-bold bg-slate-50 dark:bg-neutral-900 text-slate-900 dark:text-white hover:bg-slate-100 dark:hover:bg-neutral-800 border border-slate-200/80 dark:border-neutral-800 shadow-sm">00</button>
+        <button data-insert="." class="op-key calc-btn py-3.5 sm:py-4 rounded-2xl font-mono text-lg sm:text-xl font-bold bg-slate-50 dark:bg-neutral-900 text-slate-900 dark:text-white hover:bg-slate-100 dark:hover:bg-neutral-800 border border-slate-200/80 dark:border-neutral-800 shadow-sm">.</button>
+        <button id="equalsBtn" title="計算実行 (Enter)" class="calc-btn py-3.5 sm:py-4 rounded-2xl font-mono text-xl sm:text-2xl font-bold bg-blue-600 hover:bg-blue-700 text-white shadow-md shadow-blue-500/20">
+          =
+        </button>
+      </div>
+    </div>
+
+    <!-- フッターヒント -->
+    <div class="bg-slate-50 dark:bg-neutral-950 px-4 py-2 border-t border-slate-200 dark:border-neutral-900 text-[11px] text-slate-400 dark:text-neutral-500 flex flex-wrap justify-between gap-1">
+      <span>⌨️ キーボード対応: 0-9, + - * /, Enter(=), Backspace(DEL), ← →</span>
+      <span>📐 sin/cos/tanは度数法・括弧内π=180・小数第4位丸め</span>
+    </div>
+
+    <!-- 計算結果から連想を広げるWikipedia雑学 -->
+    <section id="wikiTriviaPanel" class="border-t border-slate-200 dark:border-neutral-800 bg-slate-50 dark:bg-neutral-950 px-4 py-4 sm:px-5" aria-live="polite">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <div class="flex items-center gap-2">
+          <span class="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-bold">W</span>
+          <div>
+            <h2 class="text-sm font-bold text-slate-800 dark:text-neutral-100">計算結果から見つけたWikipedia記事 3件</h2>
+            <p id="wikiTopicLabel" class="text-[10px] text-slate-500 dark:text-neutral-400">計算結果から連想できる幅広い記事を、候補の中から無作為に3件表示します</p>
+          </div>
+        </div>
+        <button id="refreshWikiBtn" type="button" disabled class="calc-btn px-3 py-1.5 rounded-lg bg-white dark:bg-neutral-800 border border-slate-200 dark:border-neutral-700 text-xs font-semibold text-slate-700 dark:text-neutral-200 hover:bg-blue-50 dark:hover:bg-neutral-700 disabled:opacity-50 disabled:cursor-not-allowed">
+          ↻ 別の3件を表示
+        </button>
+      </div>
+
+      <div id="wikiLoading" class="hidden py-5 text-center text-xs text-slate-500 dark:text-neutral-400">
+        計算結果に関連する記事を探しています…
+      </div>
+      <div id="wikiIdle" class="py-5 text-center text-xs leading-6 text-slate-500 dark:text-neutral-400">
+        まだ計算結果がありません。式を入力して「＝」を押すと、計算結果に関連するWikipedia記事を3件探します。
+      </div>
+      <div id="wikiContent" class="hidden grid grid-cols-1 gap-3">
+        <article class="wiki-card min-w-0 rounded-2xl border border-slate-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 p-3.5 sm:p-4">
+          <span id="wikiTopic0" class="inline-flex mb-2 px-2 py-1 rounded-full bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 text-[10px] font-bold">関連キーワード</span>
+          <h3 id="wikiTitle0" class="text-sm font-bold text-slate-900 dark:text-white mb-2 break-words">記事を読み込みます</h3>
+          <p id="wikiExtract0" class="text-xs leading-6 text-slate-700 dark:text-neutral-300 whitespace-pre-line"></p>
+          <div class="mt-3 pt-2 border-t border-slate-100 dark:border-neutral-800 flex justify-end">
+            <a id="wikiLink0" href="https://ja.wikipedia.org/" target="_blank" rel="noopener noreferrer" class="text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline">Wikipediaで続きを読む ↗</a>
+          </div>
+        </article>
+        <article class="wiki-card min-w-0 rounded-2xl border border-slate-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 p-3.5 sm:p-4">
+          <span id="wikiTopic1" class="inline-flex mb-2 px-2 py-1 rounded-full bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 text-[10px] font-bold">関連キーワード</span>
+          <h3 id="wikiTitle1" class="text-sm font-bold text-slate-900 dark:text-white mb-2 break-words">記事を読み込みます</h3>
+          <p id="wikiExtract1" class="text-xs leading-6 text-slate-700 dark:text-neutral-300 whitespace-pre-line"></p>
+          <div class="mt-3 pt-2 border-t border-slate-100 dark:border-neutral-800 flex justify-end">
+            <a id="wikiLink1" href="https://ja.wikipedia.org/" target="_blank" rel="noopener noreferrer" class="text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline">Wikipediaで続きを読む ↗</a>
+          </div>
+        </article>
+        <article class="wiki-card min-w-0 rounded-2xl border border-slate-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 p-3.5 sm:p-4">
+          <span id="wikiTopic2" class="inline-flex mb-2 px-2 py-1 rounded-full bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 text-[10px] font-bold">関連キーワード</span>
+          <h3 id="wikiTitle2" class="text-sm font-bold text-slate-900 dark:text-white mb-2 break-words">記事を読み込みます</h3>
+          <p id="wikiExtract2" class="text-xs leading-6 text-slate-700 dark:text-neutral-300 whitespace-pre-line"></p>
+          <div class="mt-3 pt-2 border-t border-slate-100 dark:border-neutral-800 flex justify-end">
+            <a id="wikiLink2" href="https://ja.wikipedia.org/" target="_blank" rel="noopener noreferrer" class="text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline">Wikipediaで続きを読む ↗</a>
+          </div>
+        </article>
+      </div>
+      <div id="wikiError" class="hidden rounded-xl border border-amber-200 dark:border-amber-900/70 bg-amber-50 dark:bg-amber-950/30 p-3 text-xs leading-5 text-amber-800 dark:text-amber-200">
+        雑学を取得できませんでした。インターネット接続を確認して、もう一度お試しください。
+        <a id="wikiFallbackLink" href="https://ja.wikipedia.org/" target="_blank" rel="noopener noreferrer" class="ml-1 font-bold underline">Wikipediaで検索する</a>
+      </div>
+      <p class="mt-2 text-[10px] text-slate-400 dark:text-neutral-500">検索候補全体から無作為に選んだ、重複のない記事を3件表示します。出典：<a href="https://ja.wikipedia.org/" target="_blank" rel="noopener noreferrer" class="underline hover:text-blue-500">Wikipedia日本語版</a>（CC BY-SA 4.0）。詳細は記事ページで確認できます。</p>
+    </section>
+  </div>
+
+  <!-- =========================================================
+       モーダル1: 公式（関数）登録・変数代入モーダル
+       ========================================================= -->
+  <div id="formulaModal" class="fixed inset-0 z-50 hidden bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-neutral-900 border border-slate-200 dark:border-neutral-800 rounded-3xl w-full max-w-lg max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+      <!-- ヘッダー -->
+      <div class="px-5 py-4 border-b border-slate-200 dark:border-neutral-800 flex items-center justify-between">
+        <div>
+          <h2 class="text-base sm:text-lg font-bold text-slate-900 dark:text-white">ƒ(x) 公式ライブラリ & 変数代入</h2>
+          <p class="text-xs text-slate-500 dark:text-neutral-400">変数を入力して式に自動展開・計算します</p>
+        </div>
+        <button id="closeFormulaModalBtn" class="w-8 h-8 rounded-full bg-slate-100 dark:bg-neutral-800 text-slate-600 dark:text-neutral-300 hover:bg-slate-200 flex items-center justify-center font-bold">✕</button>
+      </div>
+
+      <!-- コンテンツボディ -->
+      <div class="p-5 overflow-y-auto formula-scrollbar space-y-5 flex-1">
+        
+        <!-- 登録済み公式一覧 -->
+        <div>
+          <label class="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-neutral-400 mb-2">1. 使用する公式を選択</label>
+          <div id="formulaListContainer" class="grid grid-cols-1 sm:grid-cols-2 gap-2 p-2 max-h-40 overflow-y-auto formula-scrollbar pr-1">
+            <!-- JSで動的描画 -->
+          </div>
+        </div>
+
+        <!-- 選択された公式の変数入力エリア -->
+        <div id="variableAssignSection" class="p-4 rounded-2xl bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-900/60 space-y-3">
+          <div class="flex items-center justify-between">
+            <span id="selectedFormulaName" class="text-sm font-bold text-blue-800 dark:text-blue-300">公式を選択してください</span>
+            <code id="selectedFormulaExpr" class="text-xs font-mono px-2 py-0.5 rounded bg-white dark:bg-neutral-800 text-slate-800 dark:text-neutral-200 border border-slate-200 dark:border-neutral-700"></code>
+          </div>
+          <div id="variableInputsContainer" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <!-- 変数ごとのinputが生成される -->
+          </div>
+          <div class="pt-1 flex gap-2">
+            <button id="applyFormulaInsertBtn" class="flex-1 py-2.5 px-3 rounded-xl bg-slate-800 dark:bg-neutral-700 hover:bg-slate-900 text-white text-xs sm:text-sm font-bold transition">
+              式をディスプレイに挿入
+            </button>
+            <button id="applyFormulaCalcBtn" class="flex-1 py-2.5 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs sm:text-sm font-bold shadow-sm transition">
+              代入してすぐ計算 (=)
+            </button>
+          </div>
+        </div>
+
+        <!-- 新しい公式の登録フォーム -->
+        <div class="border-t border-slate-200 dark:border-neutral-800 pt-4">
+          <details class="group">
+            <summary class="cursor-pointer text-xs sm:text-sm font-bold text-amber-600 dark:text-amber-400 flex items-center justify-between select-none">
+              <span>＋ 新しい公式を登録する</span>
+              <span class="text-xs text-slate-400 group-open:rotate-180 transition-transform">▼</span>
+            </summary>
+            <div class="mt-3 space-y-3 bg-slate-50 dark:bg-neutral-800/60 p-3.5 rounded-2xl border border-slate-200 dark:border-neutral-700">
+              <div>
+                <label class="block text-xs font-medium mb-1">公式名（メモ）</label>
+                <input id="newFormulaName" type="text" placeholder="例: 住宅ローン返済係数 / 運動エネルギー" class="w-full px-3 py-2 rounded-xl text-sm bg-white dark:bg-neutral-900 border border-slate-300 dark:border-neutral-700 focus:outline-none focus:ring-2 focus:ring-blue-500" />
+              </div>
+              <div>
+                <label class="block text-xs font-medium mb-1">計算式（英字1文字を変数として自動認識します）</label>
+                <input id="newFormulaExpr" type="text" placeholder="例: 0.5*m*v^2 または P*(1+r)^n" class="w-full px-3 py-2 rounded-xl font-mono text-sm bg-white dark:bg-neutral-900 border border-slate-300 dark:border-neutral-700 focus:outline-none focus:ring-2 focus:ring-blue-500" />
+                <p class="text-[11px] text-slate-500 dark:text-neutral-400 mt-1">※ 予約語 (sin, cos, tan, log, π) 以外の英字 (P, r, n, x, y 等) が変数になります。</p>
+              </div>
+              <div>
+                <label class="block text-xs font-medium mb-1">変数の説明（任意・カンマ区切り）</label>
+                <input id="newFormulaDesc" type="text" placeholder="例: m:質量(kg), v:速度(m/s)" class="w-full px-3 py-2 rounded-xl text-xs bg-white dark:bg-neutral-900 border border-slate-300 dark:border-neutral-700 focus:outline-none focus:ring-2 focus:ring-blue-500" />
+              </div>
+              <button id="saveNewFormulaBtn" class="w-full py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-sm font-bold shadow-sm">
+                公式を保存
+              </button>
+            </div>
+          </details>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       モーダル2: タブ名（計算メモ）変更モーダル
+       ========================================================= -->
+  <div id="renameTabModal" class="fixed inset-0 z-50 hidden bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-neutral-900 border border-slate-200 dark:border-neutral-800 rounded-3xl w-full max-w-sm p-5 shadow-2xl space-y-4">
+      <h3 class="text-base font-bold text-slate-900 dark:text-white">タブの名前（計算メモ）を変更</h3>
+      <input id="renameTabInput" type="text" maxlength="24" placeholder="例: 複利シミュレーション" class="w-full px-3.5 py-2.5 rounded-xl text-sm bg-slate-50 dark:bg-neutral-800 border border-slate-300 dark:border-neutral-700 focus:outline-none focus:ring-2 focus:ring-blue-500" />
+      <div class="flex justify-end gap-2">
+        <button id="cancelRenameTabBtn" class="px-4 py-2 rounded-xl text-xs font-bold bg-slate-100 dark:bg-neutral-800 text-slate-700 dark:text-neutral-300">キャンセル</button>
+        <button id="confirmRenameTabBtn" class="px-4 py-2 rounded-xl text-xs font-bold bg-blue-600 text-white hover:bg-blue-700">保存</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * ProCalc Studio - メインアプリケーションロジック
+     * 要件:
+     * 1. 途中編集機能（キャレット位置管理、クリック移動、左右キー、Backspace）
+     * 2. 公式登録・変数代入機能（複利計算等プリセット＋カスタム追加・削除）
+     * 3. 基数変換モード（「基変」切替 -> 右の2,8,10,16ボタンで入力基数決定 -> 入力 -> 別基数ボタンで即変換）
+     * 4. ライト/ダークモード切替（左上常時表示 ☼ / ☽）
+     * 5. 関数電卓（sin/cos/tanは度数法、括弧内π=180、小数第4位丸め、log2, log10, x^y, x^2, x^3, n√x, π）
+     * 6. 複数タブ管理 & 名前変更
+     * 7. 履歴機能（タブと一緒に展開表示、再利用可能）
+     * 8. フルキーボード対応
+     */
+
+    // ==========================================
+    // 1. アプリケーション状態 (State)
+    // ==========================================
+    const DEFAULT_FORMULAS = [
+      {
+        id: 'f_compound',
+        name: '複利計算 (元利合計)',
+        expr: 'P*(1+r)^n',
+        desc: 'P:元本, r:利率(例:0.05), n:期間(年)'
+      },
+      {
+        id: 'f_tax',
+        name: '税込価格計算',
+        expr: 'P*(1+t)',
+        desc: 'P:税抜価格, t:税率(例:0.1)'
+      },
+      {
+        id: 'f_circle',
+        name: '円の面積',
+        expr: 'π*r^2',
+        desc: 'r:半径'
+      },
+      {
+        id: 'f_bmi',
+        name: 'BMI (体格指数)',
+        expr: 'w/(h^2)',
+        desc: 'w:体重(kg), h:身長(m)'
+      },
+      {
+        id: 'f_quad',
+        name: '2次方程式の判別式',
+        expr: 'b^2-4*a*c',
+        desc: 'a:x²の係数, b:xの係数, c:定数項'
+      }
+    ];
+
+    let state = {
+      theme: 'light', // 'light' | 'dark'
+      tabs: [
+        {
+          id: 'tab_1',
+          title: '計算メモ 1',
+          expr: '',
+          cursor: 0,
+          result: '0',
+          lastAns: 0,
+          isBaseMode: false,
+          currentRadix: null, // null | 2 | 8 | 10 | 16
+          error: ''
+        }
+      ],
+      activeTabId: 'tab_1',
+      history: [], // { id, tabTitle, expr, result, timestamp }
+      formulas: [...DEFAULT_FORMULAS],
+      selectedFormulaId: 'f_compound',
+      renamingTabId: null
+    };
+
+    // ローカルストレージからの復元（あれば）
+    function loadSavedData() {
+      try {
+        const savedTheme = localStorage.getItem('procalc_theme');
+        if (savedTheme === 'dark' || savedTheme === 'light') {
+          state.theme = savedTheme;
+        }
+        const savedFormulas = localStorage.getItem('procalc_formulas');
+        if (savedFormulas) {
+          const parsed = JSON.parse(savedFormulas);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            state.formulas = parsed;
+            state.selectedFormulaId = parsed[0].id;
+          }
+        }
+        const savedHistory = localStorage.getItem('procalc_history');
+        if (savedHistory) {
+          state.history = JSON.parse(savedHistory) || [];
+        }
+      } catch (e) {
+        console.warn('Storage load skipped:', e);
+      }
+    }
+
+    function savePersistentData() {
+      try {
+        localStorage.setItem('procalc_theme', state.theme);
+        localStorage.setItem('procalc_formulas', JSON.stringify(state.formulas));
+        localStorage.setItem('procalc_history', JSON.stringify(state.history.slice(0, 50)));
+      } catch (e) {
+        console.warn('Storage save skipped:', e);
+      }
+    }
+
+    function getActiveTab() {
+      return state.tabs.find(t => t.id === state.activeTabId) || state.tabs[0];
+    }
+
+    // ==========================================
+    // 2. テーマ管理 (ライトモード / ダークモード)
+    // ==========================================
+    function applyTheme(mode) {
+      state.theme = mode;
+      const htmlEl = document.documentElement;
+      const lightBtn = document.getElementById('lightModeBtn');
+      const darkBtn = document.getElementById('darkModeBtn');
+
+      if (mode === 'dark') {
+        htmlEl.classList.add('dark');
+        darkBtn.className = 'calc-btn w-8 h-7 rounded-lg flex items-center justify-center text-base font-bold transition-colors bg-neutral-800 text-blue-400 shadow-sm';
+        lightBtn.className = 'calc-btn w-8 h-7 rounded-lg flex items-center justify-center text-base font-bold transition-colors text-neutral-500 hover:text-neutral-300';
+      } else {
+        htmlEl.classList.remove('dark');
+        lightBtn.className = 'calc-btn w-8 h-7 rounded-lg flex items-center justify-center text-base font-bold transition-colors bg-white text-amber-500 shadow-sm';
+        darkBtn.className = 'calc-btn w-8 h-7 rounded-lg flex items-center justify-center text-base font-bold transition-colors text-slate-400 hover:text-slate-700';
+      }
+      savePersistentData();
+    }
+
+    // ==========================================
+    // 3. 数式評価エンジン（関数電卓・度数法・括弧内π=180対応）
+    // ==========================================
+    /**
+     * 括弧の深さを追跡し、括弧内にある 'π' を '180' に、括弧外の 'π' を 'Math.PI' に変換する
+     */
+    function replacePiContextually(expr) {
+      let depth = 0;
+      let out = '';
+      for (let i = 0; i < expr.length; i++) {
+        const ch = expr[i];
+        if (ch === '(') {
+          depth++;
+          out += ch;
+        } else if (ch === ')') {
+          depth = Math.max(0, depth - 1);
+          out += ch;
+        } else if (ch === 'π') {
+          // 括弧内においては180、括弧外では円周率
+          out += (depth > 0) ? '(180)' : '(Math.PI)';
+        } else {
+          out += ch;
+        }
+      }
+      return out;
+    }
+
+    /**
+     * 三角関数ヘルパー（度数法で計算し、小数第4位で四捨五入）
+     */
+    function round4(val) {
+      if (!Number.isFinite(val)) return val;
+      return Math.round(val * 10000) / 10000;
+    }
+
+    function degSin(deg) {
+      const rad = (deg * Math.PI) / 180;
+      return round4(Math.sin(rad));
+    }
+
+    function degCos(deg) {
+      const rad = (deg * Math.PI) / 180;
+      return round4(Math.cos(rad));
+    }
+
+    function degTan(deg) {
+      // 90度, 270度などの特異点チェック
+      const mod = Math.abs(deg % 180);
+      if (Math.abs(mod - 90) < 1e-12) {
+        throw new Error('tan(90°)は未定義です');
+      }
+      const rad = (deg * Math.PI) / 180;
+      return round4(Math.tan(rad));
+    }
+
+    function nthRoot(n, x) {
+      if (n === 0) throw new Error('0乗根は計算できません');
+      if (x < 0 && n % 2 === 0) throw new Error('負の数の偶数乗根は実数ではありません');
+      if (x < 0) return -Math.pow(-x, 1 / n);
+      return Math.pow(x, 1 / n);
+    }
+
+      function factorial(n) {
+        if (n < 0 || !Number.isInteger(n)) throw new Error('階乗は0以上の整数のみ対応');
+        if (n > 170) throw new Error('数値が大きすぎます');
+        let res = 1;
+        for (let i = 2; i <= n; i++) res *= i;
+        return res;
+      }
+
+
+      // 階乗の置換（後置演算子 ! を factorial(...) へ変換）
+      function replaceFactorials(expr) {
+        let s = expr;
+        while (s.includes('!')) {
+          const idx = s.indexOf('!');
+          let end = idx - 1;
+          if (end < 0) throw new Error('構文エラー: ! の前に数値がありません');
+
+          let start = end;
+          if (s[end] === ')') {
+            let depth = 1;
+            start--;
+            while (start >= 0 && depth > 0) {
+              if (s[start] === ')') depth++;
+              else if (s[start] === '(') depth--;
+              start--;
+            }
+            start++;
+            // 関数名がついている場合も含める
+            while (start > 0 && /[a-zA-Z₀₁₂₃₄₅₆₇₈₉√]/.test(s[start - 1])) {
+              start--;
+            }
+          } else {
+            while (start > 0 && /[0-9.]/.test(s[start - 1])) {
+              start--;
+            }
+          }
+          const operand = s.slice(start, end + 1);
+          if (!operand) throw new Error('構文エラー: !');
+          s = s.slice(0, start) + `factorial(${operand})` + s.slice(idx + 1);
+        }
+        return s;
+      }
+
+    /**
+     * 数式文字列を安全なJavaScript式に変換して評価する
+     */
+    function evaluateMathExpression(rawExpr, lastAns = 0) {
+      if (!rawExpr || !rawExpr.trim()) {
+        return 0;
+      }
+
+      let expr = rawExpr.trim();
+
+      // 閉じ括弧が不足している場合は自動補完して評価を試みる（プレビュー用）
+      const openCount = (expr.match(/\(/g) || []).length;
+      const closeCount = (expr.match(/\)/g) || []).length;
+      if (closeCount > openCount) {
+        throw new Error('閉じ括弧 ")" が多すぎます');
+      }
+      if (openCount > closeCount) {
+        expr += ')'.repeat(openCount - closeCount);
+      }
+
+      // 1. 括弧内外に応じた π の置換
+      expr = replacePiContextually(expr);
+
+      // 2. Ans の置換
+      expr = expr.replace(/\bAns\b/g, `(${lastAns})`);
+
+      // 3. 表示用演算子の正規化
+      expr = expr.replace(/×/g, '*').replace(/÷/g, '/').replace(/−/g, '-');
+
+      // 4. n乗根 (例: 3√(8) -> nthRoot(3, 8), √(9) -> nthRoot(2, 9), 3√8 -> nthRoot(3, 8))
+      // 括弧付きの n√(...)
+      expr = expr.replace(/(\d+(?:\.\d+)?)\s*√\s*\(/g, 'nthRoot($1,');
+      // 単独の √(...)
+      expr = expr.replace(/√\s*\(/g, 'nthRoot(2,');
+      // 括弧なしの n√x や √x
+      expr = expr.replace(/(\d+(?:\.\d+)?)\s*√\s*(\d+(?:\.\d+)?)/g, 'nthRoot($1,$2)');
+      expr = expr.replace(/√\s*(\d+(?:\.\d+)?)/g, 'nthRoot(2,$1)');
+
+      // 5. 階乗を factorial(...) に変換し、暗黙の乗算を補完
+      expr = replaceFactorials(expr);
+      expr = expr.replace(/(\d|\))(?=\()/g, '$1*');
+      expr = expr.replace(/(\d|\))(?=(sin|cos|tan|log₂|log₁₀|nthRoot|factorial|Math\.PI))/g, '$1*');
+
+      // 6. 関数名のJavaScript関数へのマッピング
+      expr = expr.replace(/log₂\(/g, 'Math.log2(');
+      expr = expr.replace(/log₁₀\(/g, 'Math.log10(');
+      expr = expr.replace(/\bsin\(/g, 'degSin(');
+      expr = expr.replace(/\bcos\(/g, 'degCos(');
+      expr = expr.replace(/\btan\(/g, 'degTan(');
+
+      // 7. 累乗 ^ を ** に変換
+      expr = expr.replace(/\^/g, '**');
+
+      // 8. 安全性チェック（許可されたトークン以外が含まれていないか検証）
+      const sanitizedCheck = expr
+        .replace(/Math\.(PI|log2|log10)/g, '')
+        .replace(/deg(Sin|Cos|Tan)/g, '')
+        .replace(/nthRoot|factorial/g, '');
+
+      if (/[^0-9+\-*/().,\s*]/.test(sanitizedCheck)) {
+        throw new Error('無効な文字または未定義の変数が含まれています');
+      }
+
+      // 9. 評価実行
+      const fn = new Function('degSin', 'degCos', 'degTan', 'nthRoot', 'factorial', `"use strict"; return (${expr});`);
+      const value = fn(degSin, degCos, degTan, nthRoot, factorial);
+
+      if (typeof value !== 'number' || Number.isNaN(value)) {
+        throw new Error('計算エラー');
+      }
+      if (!Number.isFinite(value)) {
+        throw new Error('ゼロ除算または無限大です');
+      }
+
+      // 浮動小数点の微小誤差をクリーンアップ（非常に大きい階乗値はそのまま返す）
+      const scaledValue = value * 1e12;
+      return Number.isFinite(scaledValue) ? Math.round(scaledValue) / 1e12 : value;
+    }
+
+    // ==========================================
+    // 4. 基数変換ロジック（要件3準拠）
+    // ==========================================
+    /**
+     * 基変ボタン押下時のモード切替
+     */
+    function toggleBaseMode() {
+      const tab = getActiveTab();
+      tab.isBaseMode = !tab.isBaseMode;
+      tab.error = '';
+      if (tab.isBaseMode) {
+        // 基数変換モード開始時：まだどの進数ボタンも押されていない状態にする
+        tab.currentRadix = null;
+        tab.expr = '';
+        tab.cursor = 0;
+        tab.result = '進数を選択';
+      } else {
+        tab.currentRadix = null;
+        tab.expr = '';
+        tab.cursor = 0;
+        tab.result = '0';
+      }
+      renderAll();
+    }
+
+    /**
+     * n (2, 8, 10, 16) ボタン押下時の処理
+     * フロー:
+     * - まだ基数が選択されていない場合 -> 入力基数として設定
+     * - 既に基数が選択されており数値が入力されている場合 -> その値を新しい基数に変換してディスプレイに表示！
+     */
+    function handleRadixButtonClick(targetRadix) {
+      const tab = getActiveTab();
+      if (!tab.isBaseMode) return;
+
+      tab.error = '';
+
+      // まだ入力基数が決まっていない、または式が空の場合 -> 入力基数を確定
+      if (tab.currentRadix === null || tab.expr.trim() === '') {
+        tab.currentRadix = targetRadix;
+        tab.result = `${targetRadix}進数モード`;
+        renderAll();
+        return;
+      }
+
+      // 既に基数が選択されていて数値がある場合 -> 変換を実行！
+      const sourceRadix = tab.currentRadix;
+      const rawVal = tab.expr.trim().toUpperCase();
+
+      // 入力値が現在の基数として妥当か検証
+      const validPatterns = {
+        2: /^[01]+$/,
+        8: /^[0-7]+$/,
+        10: /^[0-9]+$/,
+        16: /^[0-9A-F]+$/
+      };
+
+      if (!validPatterns[sourceRadix].test(rawVal)) {
+        tab.error = `${sourceRadix}進数として不正な値です: "${rawVal}"`;
+        renderAll();
+        return;
+      }
+
+      // 10進整数へパースし、目的の基数文字列へ変換
+      const decimalValue = parseInt(rawVal, sourceRadix);
+      if (!Number.isSafeInteger(decimalValue)) {
+        tab.error = '数値が大きすぎます';
+        renderAll();
+        return;
+      }
+
+      const convertedStr = decimalValue.toString(targetRadix).toUpperCase();
+
+      // 履歴にも基数変換結果を記録
+      addHistoryItem(
+        tab.title,
+        `[${sourceRadix}進] ${rawVal} → [${targetRadix}進]`,
+        convertedStr
+      );
+
+      // ディスプレイを変換後の値と新しい基数に更新（連続変換が可能）
+      tab.expr = convertedStr;
+      tab.cursor = convertedStr.length;
+      tab.currentRadix = targetRadix;
+      tab.result = `${convertedStr} (${targetRadix}進数)`;
+      renderAll();
+    }
+
+    // ==========================================
+    // 5. 途中編集・テキスト挿入・削除ロジック
+    // ==========================================
+    function insertAtCursor(text, cursorOffsetFromEnd = 0) {
+      const tab = getActiveTab();
+      tab.error = '';
+
+      // 基数変換モード時の入力制限チェック
+      if (tab.isBaseMode) {
+        if (tab.currentRadix === null) {
+          tab.error = '先に右の基数ボタン (2, 8, 10, 16) を押してください';
+          renderAll();
+          return;
+        }
+        const allowedChars = {
+          2: /^[01]+$/,
+          8: /^[0-7]+$/,
+          10: /^[0-9]+$/,
+          16: /^[0-9A-Fa-f]+$/
+        };
+        if (!allowedChars[tab.currentRadix].test(text)) {
+          tab.error = `${tab.currentRadix}進数では "${text}" を入力できません`;
+          renderAll();
+          return;
+        }
+        text = text.toUpperCase();
+      }
+
+      const before = tab.expr.slice(0, tab.cursor);
+      const after = tab.expr.slice(tab.cursor);
+      tab.expr = before + text + after;
+      tab.cursor = before.length + text.length + cursorOffsetFromEnd;
+
+      updateLivePreview();
+      renderAll();
+    }
+
+    function deleteBeforeCursor() {
+      const tab = getActiveTab();
+      tab.error = '';
+      if (tab.cursor <= 0 || tab.expr.length === 0) return;
+
+      // 関数名（sin(, cos(, tan(, log₂(, log₁₀(, Ans）が直前にある場合はまとめて削除すると快適
+      const before = tab.expr.slice(0, tab.cursor);
+      const after = tab.expr.slice(tab.cursor);
+
+      const multiTokens = ['log₁₀(', 'log₂(', 'sin(', 'cos(', 'tan(', 'Ans'];
+      let deletedLen = 1;
+      for (const token of multiTokens) {
+        if (before.endsWith(token)) {
+          deletedLen = token.length;
+          break;
+        }
+      }
+
+      tab.expr = before.slice(0, before.length - deletedLen) + after;
+      tab.cursor = before.length - deletedLen;
+
+      updateLivePreview();
+      renderAll();
+    }
+
+    function deleteAfterCursor() {
+      const tab = getActiveTab();
+      tab.error = '';
+      if (tab.cursor >= tab.expr.length) return;
+
+      const before = tab.expr.slice(0, tab.cursor);
+      const after = tab.expr.slice(tab.cursor);
+      tab.expr = before + after.slice(1);
+
+      updateLivePreview();
+      renderAll();
+    }
+
+    function moveCursor(delta) {
+      const tab = getActiveTab();
+      const nextPos = Math.max(0, Math.min(tab.expr.length, tab.cursor + delta));
+      tab.cursor = nextPos;
+      renderDisplay();
+    }
+
+    function setCursorPosition(pos) {
+      const tab = getActiveTab();
+      tab.cursor = Math.max(0, Math.min(tab.expr.length, pos));
+      renderDisplay();
+    }
+
+    function clearAll() {
+      const tab = getActiveTab();
+      tab.expr = '';
+      tab.cursor = 0;
+      tab.error = '';
+      tab.result = tab.isBaseMode
+        ? (tab.currentRadix ? `${tab.currentRadix}進数モード` : '進数を選択')
+        : '0';
+      renderAll();
+    }
+
+    /**
+     * 入力中のリアルタイム計算プレビュー
+     */
+    function updateLivePreview() {
+      const tab = getActiveTab();
+      if (tab.isBaseMode) {
+        if (!tab.expr) {
+          tab.result = tab.currentRadix ? `${tab.currentRadix}進数モード` : '進数を選択';
+        } else {
+          const dec = parseInt(tab.expr, tab.currentRadix);
+          tab.result = Number.isSafeInteger(dec) ? `10進換算: ${dec}` : '入力中...';
+        }
+        return;
+      }
+
+      if (!tab.expr.trim()) {
+        tab.result = '0';
+        return;
+      }
+
+      try {
+        const val = evaluateMathExpression(tab.expr, tab.lastAns);
+        tab.result = formatNumber(val);
+      } catch (e) {
+        // 入力途中（例: "5+" や "sin("）はエラーを出さず前回の値を維持
+      }
+    }
+
+    /**
+     * 「=」押下時の確定計算実行
+     */
+    function executeCalculation() {
+      const tab = getActiveTab();
+      if (tab.isBaseMode) {
+        // 基数変換モードで = を押した場合は10進数換算を表示
+        if (tab.currentRadix && tab.expr) {
+          handleRadixButtonClick(10);
+        }
+        return;
+      }
+
+      if (!tab.expr.trim()) return;
+
+      try {
+        const val = evaluateMathExpression(tab.expr, tab.lastAns);
+        const formatted = formatNumber(val);
+
+        // 履歴に追加
+        addHistoryItem(tab.title, tab.expr, formatted);
+
+        tab.lastAns = val;
+        tab.result = formatted;
+        tab.error = '';
+        renderAll();
+
+        // 式・計算結果の数・日付や固有名詞への連想から、Wikipedia記事を3件検索する
+        const wikiTopics = buildWikiSearchTopics(tab.expr, val);
+        wikiTopics.resultLabel = formatted;
+        lastWikiPageIds.clear();
+        loadWikiTrivia(wikiTopics);
+      } catch (err) {
+        tab.error = err.message || '計算式に誤りがあります';
+        renderDisplay();
+      }
+    }
+
+    function formatNumber(num) {
+      if (typeof num !== 'number') return String(num);
+      // 整数または通常の小数は見やすくフォーマット
+      return String(num);
+    }
+
+    // ==========================================
+    // 6. タブ管理 & 履歴管理
+    // ==========================================
+    function addNewTab() {
+      const newIndex = state.tabs.length + 1;
+      const newTab = {
+        id: 'tab_' + Date.now(),
+        title: `計算メモ ${newIndex}`,
+        expr: '',
+        cursor: 0,
+        result: '0',
+        lastAns: 0,
+        isBaseMode: false,
+        currentRadix: null,
+        error: ''
+      };
+      state.tabs.push(newTab);
+      state.activeTabId = newTab.id;
+      renderAll();
+    }
+
+    function switchTab(tabId) {
+      state.activeTabId = tabId;
+      renderAll();
+    }
+
+    function closeTab(tabId, event) {
+      if (event) event.stopPropagation();
+      if (state.tabs.length <= 1) return; // 最後の1タブは残す
+
+      const idx = state.tabs.findIndex(t => t.id === tabId);
+      state.tabs = state.tabs.filter(t => t.id !== tabId);
+      if (state.activeTabId === tabId) {
+        const fallback = state.tabs[Math.max(0, idx - 1)];
+        state.activeTabId = fallback.id;
+      }
+      renderAll();
+    }
+
+    function openRenameModal(tabId) {
+      const tab = state.tabs.find(t => t.id === tabId);
+      if (!tab) return;
+      state.renamingTabId = tabId;
+      const input = document.getElementById('renameTabInput');
+      input.value = tab.title;
+      document.getElementById('renameTabModal').classList.remove('hidden');
+      setTimeout(() => {
+        input.focus();
+        input.select();
+      }, 30);
+    }
+
+    function confirmRenameTab() {
+      const tab = state.tabs.find(t => t.id === state.renamingTabId);
+      const val = document.getElementById('renameTabInput').value.trim();
+      if (tab && val) {
+        tab.title = val;
+      }
+      document.getElementById('renameTabModal').classList.add('hidden');
+      state.renamingTabId = null;
+      renderAll();
+    }
+
+    function addHistoryItem(tabTitle, expr, result) {
+      state.history.unshift({
+        id: 'hist_' + Date.now() + Math.random().toString(36).slice(2, 6),
+        tabTitle,
+        expr,
+        result,
+        time: new Date().toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' })
+      });
+      if (state.history.length > 50) {
+        state.history.pop();
+      }
+      savePersistentData();
+      renderHistory();
+    }
+
+    // ==========================================
+    // 7. 公式登録・変数抽出・代入ロジック
+    // ==========================================
+    /**
+     * 公式文字列から変数（予約語以外の英字1文字）を重複なく抽出
+     */
+    function extractVariablesFromFormula(expr) {
+      // 予約された関数・定数名を一時除去
+      const cleaned = expr
+        .replace(/\b(sin|cos|tan|log₂|log₁₀|log|sqrt|Ans)\b/g, ' ');
+      const matches = cleaned.match(/[a-zA-Z]/g) || [];
+      return [...new Set(matches)];
+    }
+
+    function renderFormulaModal() {
+      const listContainer = document.getElementById('formulaListContainer');
+      listContainer.innerHTML = '';
+
+      state.formulas.forEach(f => {
+        const isSelected = f.id === state.selectedFormulaId;
+        const card = document.createElement('div');
+        card.className = `p-2.5 rounded-2xl border cursor-pointer transition flex items-start justify-between gap-2 ${
+          isSelected
+            ? 'bg-blue-50 dark:bg-blue-950/60 border-blue-500 ring-1 ring-blue-500'
+            : 'bg-slate-50 dark:bg-neutral-800/70 border-slate-200 dark:border-neutral-700 hover:border-blue-300'
+        }`;
+        card.innerHTML = `
+          <div class="min-w-0 flex-1">
+            <div class="text-xs font-bold text-slate-900 dark:text-white truncate">${escapeHtml(f.name)}</div>
+            <div class="text-[11px] font-mono text-blue-600 dark:text-blue-400 truncate mt-0.5">${escapeHtml(f.expr)}</div>
+          </div>
+          <button data-del-formula="${f.id}" title="この公式を削除" class="text-slate-400 hover:text-rose-500 text-xs px-1">✕</button>
+        `;
+        card.addEventListener('click', (e) => {
+          if (e.target.dataset.delFormula) {
+            e.stopPropagation();
+            deleteFormula(f.id);
+            return;
+          }
+          state.selectedFormulaId = f.id;
+          renderFormulaModal();
+        });
+        listContainer.appendChild(card);
+      });
+
+      // 選択中の公式の変数入力フォームを構築
+      const selected = state.formulas.find(f => f.id === state.selectedFormulaId) || state.formulas[0];
+      const nameEl = document.getElementById('selectedFormulaName');
+      const exprEl = document.getElementById('selectedFormulaExpr');
+      const varsContainer = document.getElementById('variableInputsContainer');
+
+      if (!selected) {
+        nameEl.textContent = '公式がありません';
+        exprEl.textContent = '';
+        varsContainer.innerHTML = '';
+        return;
+      }
+
+      state.selectedFormulaId = selected.id;
+      nameEl.textContent = selected.name;
+      exprEl.textContent = selected.expr;
+
+      const vars = extractVariablesFromFormula(selected.expr);
+      varsContainer.innerHTML = '';
+
+      // 説明文からヒントマップを作成 (例: "P:元本, r:利率" -> {P: "元本", r: "利率"})
+      const hintMap = {};
+      if (selected.desc) {
+        selected.desc.split(',').forEach(part => {
+          const [k, v] = part.split(':').map(s => s.trim());
+          if (k && v) hintMap[k] = v;
+        });
+      }
+
+      if (vars.length === 0) {
+        varsContainer.innerHTML = '<p class="text-xs text-slate-500 col-span-2">この公式には変数が含まれていません。そのまま挿入できます。</p>';
+      } else {
+        vars.forEach(v => {
+          // 説明文に閉じ括弧が不足している場合は補完してから表示する
+          let hintText = hintMap[v] || '';
+          const openParens = (hintText.match(/\(/g) || []).length;
+          const closeParens = (hintText.match(/\)/g) || []).length;
+          if (openParens > closeParens) {
+            hintText += ')'.repeat(openParens - closeParens);
+          }
+          const hint = hintText ? ` (${hintText})` : '';
+          const wrapper = document.createElement('div');
+          wrapper.innerHTML = `
+            <label class="block text-xs font-bold text-slate-700 dark:text-neutral-300 mb-1">
+              変数 <span class="font-mono text-blue-600 dark:text-blue-400">${v}</span><span class="font-normal text-slate-500 dark:text-[#A0ADBF]">${escapeHtml(hint)}</span>
+            </label>
+            <input type="text" data-var-name="${v}" placeholder="${v} の値を入力" class="formula-var-input w-full px-3 py-2 rounded-xl font-mono text-sm bg-white dark:bg-neutral-900 border border-slate-300 dark:border-neutral-700 focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          `;
+          varsContainer.appendChild(wrapper);
+        });
+      }
+    }
+
+    function deleteFormula(id) {
+      state.formulas = state.formulas.filter(f => f.id !== id);
+      if (state.selectedFormulaId === id && state.formulas.length > 0) {
+        state.selectedFormulaId = state.formulas[0].id;
+      }
+      savePersistentData();
+      renderFormulaModal();
+    }
+
+    function saveNewFormula() {
+      const nameInput = document.getElementById('newFormulaName');
+      const exprInput = document.getElementById('newFormulaExpr');
+      const descInput = document.getElementById('newFormulaDesc');
+
+      const name = nameInput.value.trim();
+      const expr = exprInput.value.trim();
+      const desc = descInput.value.trim();
+
+      if (!name || !expr) {
+        return;
+      }
+
+      const newFormula = {
+        id: 'f_' + Date.now(),
+        name,
+        expr,
+        desc
+      };
+      state.formulas.unshift(newFormula);
+      state.selectedFormulaId = newFormula.id;
+
+      nameInput.value = '';
+      exprInput.value = '';
+      descInput.value = '';
+
+      savePersistentData();
+      renderFormulaModal();
+    }
+
+    /**
+     * 入力された変数を公式に代入して展開文字列を生成
+     */
+    function buildSubstitutedExpression() {
+      const selected = state.formulas.find(f => f.id === state.selectedFormulaId);
+      if (!selected) return '';
+
+      let resultExpr = selected.expr;
+      const inputs = document.querySelectorAll('.formula-var-input');
+      const values = {};
+
+      inputs.forEach(inp => {
+        const varName = inp.dataset.varName;
+        const val = inp.value.trim();
+        values[varName] = val !== '' ? val : varName;
+      });
+
+      // 予約語を保護しつつ変数を置換
+      resultExpr = resultExpr.replace(/\b(sin|cos|tan|log₂|log₁₀|Ans)\b|([a-zA-Z])/g, (match, reserved, singleVar) => {
+        if (reserved) return reserved;
+        if (singleVar && Object.prototype.hasOwnProperty.call(values, singleVar)) {
+          const v = values[singleVar];
+          // 負の数や式が代入される場合は括弧で保護
+          return /[^0-9.]/.test(v) && v !== singleVar ? `(${v})` : v;
+        }
+        return match;
+      });
+
+      return resultExpr;
+    }
+
+    function applySelectedFormula(autoCalculate = false) {
+      const tab = getActiveTab();
+      if (tab.isBaseMode) {
+        toggleBaseMode(); // 通常モードへ戻す
+      }
+
+      const expanded = buildSubstitutedExpression();
+      if (!expanded) return;
+
+      document.getElementById('formulaModal').classList.add('hidden');
+      insertAtCursor(expanded, 0);
+
+      if (autoCalculate) {
+        executeCalculation();
+      }
+    }
+
+    // ==========================================
+    // 8. UI レンダリング関数群
+    // ==========================================
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    /**
+     * ディスプレイ（式・カーソル・結果・モード表示）の描画
+     */
+    function renderDisplay() {
+      const tab = getActiveTab();
+      const exprContainer = document.getElementById('expressionContainer');
+      const resultDisplay = document.getElementById('resultDisplay');
+      const statusMessage = document.getElementById('statusMessage');
+      const copyBtn = document.getElementById('copyResultBtn');
+      const activeTabTitleDisplay = document.getElementById('activeTabTitleDisplay');
+      const modeIndicator = document.getElementById('modeIndicator');
+      const baseBanner = document.getElementById('baseStatusBanner');
+      const currentBaseBadge = document.getElementById('currentBaseBadge');
+      const baseStepGuide = document.getElementById('baseStepGuide');
+      const baseRadixGroup = document.getElementById('baseRadixGroup');
+      const toggleBaseBtn = document.getElementById('toggleBaseModeBtn');
+      const hexRow = document.getElementById('hexKeypadRow');
+      const sciRow = document.getElementById('scientificKeypad');
+
+      activeTabTitleDisplay.textContent = tab.title;
+
+      // モードUIの切り替え
+      if (tab.isBaseMode) {
+        modeIndicator.textContent = '基数変換モード (BASE)';
+        modeIndicator.className = 'px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-100 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800';
+        baseBanner.classList.remove('hidden');
+        baseRadixGroup.classList.remove('hidden');
+        sciRow.classList.add('hidden');
+        toggleBaseBtn.textContent = '通常へ戻る';
+        toggleBaseBtn.className = 'calc-btn px-3 py-1.5 rounded-xl bg-slate-700 hover:bg-slate-800 text-white text-xs sm:text-sm font-bold shadow-sm';
+
+        // 基数ボタンのアクティブ状態強調
+        document.querySelectorAll('.radix-btn').forEach(btn => {
+          const r = Number(btn.dataset.radix);
+          if (r === tab.currentRadix) {
+            btn.className = 'radix-btn calc-btn px-2.5 py-1 rounded-lg text-xs font-mono font-bold bg-indigo-600 text-white shadow-sm ring-2 ring-indigo-300';
+          } else {
+            btn.className = 'radix-btn calc-btn px-2.5 py-1 rounded-lg text-xs font-mono font-bold bg-white dark:bg-neutral-800 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-600 hover:text-white';
+          }
+        });
+
+        if (tab.currentRadix === null) {
+          currentBaseBadge.textContent = '未選択';
+          baseStepGuide.textContent = '右の (2, 8, 10, 16) から入力する進数を押してください';
+        } else {
+          currentBaseBadge.textContent = `${tab.currentRadix}進数`;
+          baseStepGuide.textContent = `数値を入力後、変換先の進数 (2, 8, 10, 16) を押すと即変換します`;
+        }
+
+        // 16進数キーの表示制御
+        if (tab.currentRadix === 16) {
+          hexRow.classList.remove('hidden');
+        } else {
+          hexRow.classList.add('hidden');
+        }
+      } else {
+        modeIndicator.textContent = '関数・標準モード (DEG)';
+        modeIndicator.className = 'px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800';
+        baseBanner.classList.add('hidden');
+        baseRadixGroup.classList.add('hidden');
+        sciRow.classList.remove('hidden');
+        hexRow.classList.add('hidden');
+        toggleBaseBtn.textContent = '基変';
+        toggleBaseBtn.className = 'calc-btn px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-bold shadow-sm';
+      }
+
+      // キーパッドの有効/無効制御（基数変換モード時は使えない数字や関数キーを無効化）
+      updateKeypadAvailability(tab);
+
+      // 式とキャレット（点滅カーソル）の描画
+      exprContainer.innerHTML = '';
+      const chars = Array.from(tab.expr);
+
+      // カーソルを挿入するヘルパー
+      const createCaret = () => {
+        const caret = document.createElement('span');
+        caret.className = 'calc-caret';
+        return caret;
+      };
+
+      if (chars.length === 0) {
+        exprContainer.appendChild(createCaret());
+        const placeholder = document.createElement('span');
+        placeholder.className = 'text-slate-300 dark:text-neutral-700 text-xl sm:text-2xl ml-1';
+        placeholder.textContent = tab.isBaseMode ? '数値を入力...' : '式を入力...';
+        exprContainer.appendChild(placeholder);
+      } else {
+        for (let i = 0; i <= chars.length; i++) {
+          if (i === tab.cursor) {
+            exprContainer.appendChild(createCaret());
+          }
+          if (i < chars.length) {
+            const span = document.createElement('span');
+            span.className = 'expr-char';
+            span.textContent = chars[i];
+            // 文字の左半分クリックで手前、右半分クリックで後ろにカーソル移動
+            span.addEventListener('click', (e) => {
+              e.stopPropagation();
+              const rect = span.getBoundingClientRect();
+              const clickX = e.clientX - rect.left;
+              setCursorPosition(clickX < rect.width / 2 ? i : i + 1);
+            });
+            exprContainer.appendChild(span);
+          }
+        }
+      }
+
+      // エラーと結果の表示
+      statusMessage.textContent = tab.error || '';
+      resultDisplay.textContent = tab.result;
+
+      if (tab.result && tab.result !== '0' && !tab.result.includes('モード') && !tab.result.includes('選択')) {
+        copyBtn.classList.remove('hidden');
+      } else {
+        copyBtn.classList.add('hidden');
+      }
+    }
+
+    /**
+     * 基数変換モード時のキー有効/無効制御
+     */
+    function updateKeypadAvailability(tab) {
+      const sciKeys = document.querySelectorAll('.sci-key');
+      const opKeys = document.querySelectorAll('.op-key');
+      const numKeys = document.querySelectorAll('.num-key');
+
+      if (!tab.isBaseMode) {
+        sciKeys.forEach(b => (b.disabled = false));
+        opKeys.forEach(b => (b.disabled = false));
+        numKeys.forEach(b => (b.disabled = false));
+        return;
+      }
+
+      // 基数変換モード中は関数キーと演算子・小数点を無効化
+      sciKeys.forEach(b => (b.disabled = true));
+      opKeys.forEach(b => (b.disabled = true));
+
+      const radix = tab.currentRadix;
+      numKeys.forEach(b => {
+        if (!radix) {
+          b.disabled = true;
+          return;
+        }
+        const val = b.dataset.insert;
+        if (val === '00') {
+          b.disabled = false;
+        } else {
+          const digit = parseInt(val, 10);
+          b.disabled = digit >= radix;
+        }
+      });
+    }
+
+    /**
+     * タブバーの描画
+     */
+    function updateTabScrollButtons() {
+      const tabsList = document.getElementById('tabsList');
+      const leftButton = document.getElementById('scrollTabsLeftBtn');
+      const rightButton = document.getElementById('scrollTabsRightBtn');
+      if (!tabsList || !leftButton || !rightButton) return;
+
+      const maxScrollLeft = Math.max(0, tabsList.scrollWidth - tabsList.clientWidth);
+      leftButton.disabled = tabsList.scrollLeft <= 1;
+      rightButton.disabled = tabsList.scrollLeft >= maxScrollLeft - 1;
+    }
+
+    function scrollTabList(direction) {
+      const tabsList = document.getElementById('tabsList');
+      if (!tabsList) return;
+      const distance = Math.max(120, Math.floor(tabsList.clientWidth * 0.75));
+      tabsList.scrollBy({ left: direction * distance, behavior: 'smooth' });
+    }
+
+    function renderTabs() {
+      const tabsList = document.getElementById('tabsList');
+      tabsList.innerHTML = '';
+      let activeTabElement = null;
+
+      state.tabs.forEach(tab => {
+        const isActive = tab.id === state.activeTabId;
+        const tabEl = document.createElement('div');
+        tabEl.className = `group flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs sm:text-sm font-medium cursor-pointer transition flex-shrink-0 border ${
+          isActive
+            ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
+            : 'bg-white dark:bg-neutral-800 text-slate-700 dark:text-neutral-300 border-slate-200 dark:border-neutral-700 hover:bg-slate-100 dark:hover:bg-neutral-700'
+        }`;
+
+        const titleSpan = document.createElement('span');
+        titleSpan.className = 'max-w-[110px] truncate';
+        titleSpan.textContent = tab.title;
+        titleSpan.title = 'ダブルクリックで名前変更';
+        titleSpan.addEventListener('dblclick', (e) => {
+          e.stopPropagation();
+          openRenameModal(tab.id);
+        });
+
+        // 編集アイコン
+        const editBtn = document.createElement('button');
+        editBtn.innerHTML = '✎';
+        editBtn.title = 'タブ名を変更';
+        editBtn.className = `text-[11px] px-1 rounded ${
+          isActive ? 'text-blue-100 hover:text-white' : 'text-slate-400 hover:text-blue-600'
+        }`;
+        editBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          openRenameModal(tab.id);
+        });
+
+        tabEl.appendChild(titleSpan);
+        tabEl.appendChild(editBtn);
+
+        // タブ閉じるボタン（2つ以上ある場合）
+        if (state.tabs.length > 1) {
+          const closeBtn = document.createElement('button');
+          closeBtn.innerHTML = '×';
+          closeBtn.title = 'タブを閉じる';
+          closeBtn.className = `text-xs font-bold px-1 rounded ${
+            isActive ? 'text-blue-200 hover:text-white' : 'text-slate-400 hover:text-rose-500'
+          }`;
+          closeBtn.addEventListener('click', (e) => closeTab(tab.id, e));
+          tabEl.appendChild(closeBtn);
+        }
+
+        tabEl.addEventListener('click', () => switchTab(tab.id));
+        tabsList.appendChild(tabEl);
+        if (isActive) activeTabElement = tabEl;
+      });
+
+      // 選択中のタブが表示範囲外なら、自動的に見える位置へ移動する。
+      if (activeTabElement) {
+        const tabRect = activeTabElement.getBoundingClientRect();
+        const listRect = tabsList.getBoundingClientRect();
+        if (tabRect.left < listRect.left) {
+          tabsList.scrollLeft += tabRect.left - listRect.left - 8;
+        } else if (tabRect.right > listRect.right) {
+          tabsList.scrollLeft += tabRect.right - listRect.right + 8;
+        }
+      }
+      updateTabScrollButtons();
+    }
+
+    /**
+     * 履歴パネルの描画
+     */
+    function renderHistory() {
+      const badge = document.getElementById('historyBadge');
+      const list = document.getElementById('historyList');
+      badge.textContent = state.history.length;
+
+      if (state.history.length === 0) {
+        list.innerHTML = '<p class="text-xs text-slate-400 dark:text-neutral-500 text-center py-4">まだ計算履歴がありません</p>';
+        return;
+      }
+
+      list.innerHTML = '';
+      state.history.forEach(item => {
+        const row = document.createElement('div');
+        row.className = 'p-2.5 rounded-xl bg-white dark:bg-neutral-800 border border-slate-200 dark:border-neutral-700 hover:border-blue-400 cursor-pointer transition flex items-center justify-between gap-3';
+        row.innerHTML = `
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center gap-2 text-[11px] text-slate-400 dark:text-neutral-400">
+              <span class="px-1.5 py-0.2 rounded bg-slate-100 dark:bg-neutral-700 text-slate-600 dark:text-neutral-300 font-medium truncate max-w-[120px]">${escapeHtml(item.tabTitle)}</span>
+              <span>${escapeHtml(item.time)}</span>
+            </div>
+            <div class="font-mono text-xs text-slate-600 dark:text-neutral-300 truncate mt-0.5">${escapeHtml(item.expr)}</div>
+          </div>
+          <div class="font-mono text-sm font-bold text-blue-600 dark:text-blue-400 flex-shrink-0">
+            = ${escapeHtml(item.result)}
+          </div>
+        `;
+        row.addEventListener('click', () => {
+          const tab = getActiveTab();
+          if (tab.isBaseMode) toggleBaseMode();
+          // 結果の数値をカーソル位置に挿入
+          const cleanRes = String(item.result).replace(/\s*\(.*\)$/, '');
+          insertAtCursor(cleanRes, 0);
+        });
+        list.appendChild(row);
+      });
+    }
+
+    function renderAll() {
+      renderTabs();
+      renderDisplay();
+      renderHistory();
+      renderWikiPanelMode();
+    }
+
+    // ==========================================
+    // 9. 計算結果に関連するWikipedia記事を無作為に3件表示
+    // ==========================================
+    let currentWikiTopics = [];
+    let lastWikiPageIds = new Set();
+    let wikiRequestId = 0;
+    let wikiPanelView = 'idle'; // idle | loading | content | error
+
+    function renderWikiPanelMode() {
+      const loading = document.getElementById('wikiLoading');
+      const idle = document.getElementById('wikiIdle');
+      const content = document.getElementById('wikiContent');
+      const error = document.getElementById('wikiError');
+      const refreshButton = document.getElementById('refreshWikiBtn');
+      if (!loading || !idle || !content || !error || !refreshButton) return;
+
+      if (getActiveTab().isBaseMode) {
+        // 基数変換モードへ切り替えた時点で、進行中のWikipedia検索を無効化する。
+        wikiRequestId++;
+        if (wikiPanelView === 'loading') wikiPanelView = 'idle';
+        loading.classList.add('hidden');
+        content.classList.add('hidden');
+        error.classList.add('hidden');
+        idle.textContent = '基数変換モードではWikipedia記事の検索はできません。';
+        idle.classList.remove('hidden');
+        refreshButton.disabled = true;
+        return;
+      }
+
+      idle.textContent = 'まだ計算結果がありません。式を入力して「＝」を押すと、計算結果に関連するWikipedia記事を3件探します。';
+
+      // 通常モードへ戻った際は、直前の検索表示（または待機表示）を復元する。
+      if (wikiPanelView === 'loading') {
+        loading.classList.remove('hidden');
+        idle.classList.add('hidden');
+        content.classList.add('hidden');
+        error.classList.add('hidden');
+        refreshButton.disabled = true;
+      } else if (wikiPanelView === 'content') {
+        loading.classList.add('hidden');
+        idle.classList.add('hidden');
+        content.classList.remove('hidden');
+        error.classList.add('hidden');
+        refreshButton.disabled = false;
+      } else if (wikiPanelView === 'error') {
+        loading.classList.add('hidden');
+        idle.classList.add('hidden');
+        content.classList.remove('hidden');
+        error.classList.remove('hidden');
+        refreshButton.disabled = false;
+      } else {
+        loading.classList.add('hidden');
+        idle.classList.remove('hidden');
+        content.classList.add('hidden');
+        error.classList.add('hidden');
+        refreshButton.disabled = true;
+      }
+    }
+
+    const ELEMENT_NAMES_JA = [
+      '', '水素', 'ヘリウム', 'リチウム', 'ベリリウム', 'ホウ素', '炭素', '窒素', '酸素', 'フッ素', 'ネオン',
+      'ナトリウム', 'マグネシウム', 'アルミニウム', 'ケイ素', 'リン', '硫黄', '塩素', 'アルゴン', 'カリウム', 'カルシウム',
+      'スカンジウム', 'チタン', 'バナジウム', 'クロム', 'マンガン', '鉄', 'コバルト', 'ニッケル', '銅', '亜鉛',
+      'ガリウム', 'ゲルマニウム', 'ヒ素', 'セレン', '臭素', 'クリプトン', 'ルビジウム', 'ストロンチウム', 'イットリウム', 'ジルコニウム',
+      'ニオブ', 'モリブデン', 'テクネチウム', 'ルテニウム', 'ロジウム', 'パラジウム', '銀', 'カドミウム', 'インジウム', 'スズ',
+      'アンチモン', 'テルル', 'ヨウ素', 'キセノン', 'セシウム', 'バリウム', 'ランタン', 'セリウム', 'プラセオジム', 'ネオジム',
+      'プロメチウム', 'サマリウム', 'ユウロピウム', 'ガドリニウム', 'テルビウム', 'ジスプロシウム', 'ホルミウム', 'エルビウム', 'ツリウム', 'イッテルビウム',
+      'ルテチウム', 'ハフニウム', 'タンタル', 'タングステン', 'レニウム', 'オスミウム', 'イリジウム', '白金', '金', '水銀',
+      'タリウム', '鉛', 'ビスマス', 'ポロニウム', 'アスタチン', 'ラドン', 'フランシウム', 'ラジウム', 'アクチニウム', 'トリウム',
+      'プロトアクチニウム', 'ウラン', 'ネプツニウム', 'プルトニウム', 'アメリシウム', 'キュリウム', 'バークリウム', 'カリホルニウム', 'アインスタイニウム', 'フェルミウム',
+      'メンデレビウム', 'ノーベリウム', 'ローレンシウム', 'ラザホージウム', 'ドブニウム', 'シーボーギウム', 'ボーリウム', 'ハッシウム', 'マイトネリウム', 'ダームスタチウム',
+      'レントゲニウム', 'コペルニシウム', 'ニホニウム', 'フレロビウム', 'モスコビウム', 'リバモリウム', 'テネシン', 'オガネソン'
+    ];
+
+    // 数字から連想できる文化・歴史・生活・自然などのキーワード。
+    // ここから固定ジャンルごとに1件ずつ選ぶのではなく、候補全体を検索して記事を混ぜる。
+    const NUMBER_ASSOCIATIONS = {
+      0: ['ゼロの概念', '零の発見', '無', '空集合'],
+      1: ['一番', '第一', 'ひとつ', '独り', '一神教'],
+      2: ['双子', '二元論', '二進法', '二人組'],
+      3: ['三原色', '三位一体', 'ひな祭り', '三銃士', '三角形'],
+      4: ['四季', '四大元素', '四方位', '四葉のクローバー'],
+      5: ['五感', '五大陸', 'こどもの日', '五重塔'],
+      6: ['六曜', '六法', '六角形', 'サイコロ'],
+      7: ['七夕', '七福神', '虹の七色', '七つの海', '七不思議'],
+      8: ['オクターブ', '八角形', '八方位', '八十八夜'],
+      9: ['重陽の節句', '九星気学', '九州', '九尾の狐'],
+      10: ['十進法', '十干', '10月10日', '十字架', '十人十色'],
+      11: ['11月11日', 'サッカー 11人制', 'ゾロ目'],
+      12: ['十二支', '黄道十二星座', 'ダース', '十二使徒'],
+      13: ['13日の金曜日', '13という数字', '不吉な数字'],
+      14: ['バレンタインデー', '2月14日', '十四行詩'],
+      15: ['十五夜', '七五三', '十五少年漂流記'],
+      16: ['16進法', '16ビット', '平方数'],
+      18: ['成人', '十八番', '18歳選挙権'],
+      20: ['二十歳', '20世紀', '二十日正月'],
+      24: ['24時間', '二十四節気', 'アナログ時計'],
+      30: ['三十年戦争', '30日', '三十六歌仙'],
+      40: ['四十七士', '忠臣蔵', '四十雀'],
+      42: ['生命、宇宙、そして万物についての究極の疑問の答え', '銀河ヒッチハイク・ガイド'],
+      47: ['赤穂浪士', '47都道府県', '日本の都道府県'],
+      50: ['五十音', '五十音図', '五十年祭'],
+      60: ['六十進法', '時間 分 秒', '還暦'],
+      64: ['チェス', '64ビット', '将棋'],
+      100: ['百人一首', '百分率', '百物語', '百年戦争'],
+      108: ['煩悩', '除夜の鐘', '百八星'],
+      120: ['十二平均律', '120フィルム', '一周'],
+      180: ['平角', '180度', '半回転'],
+      360: ['360度', '円', '一年の日数'],
+      365: ['平年', '太陽年', '一年'],
+      366: ['閏年', 'うるう日', 'グレゴリオ暦']
+    };
+
+    function shuffleArray(items) {
+      const result = [...items];
+      for (let i = result.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [result[i], result[j]] = [result[j], result[i]];
+      }
+      return result;
+    }
+
+    function isPrimeNumber(num) {
+      if (!Number.isSafeInteger(num) || num < 2) return false;
+      if (num % 2 === 0) return num === 2;
+      for (let i = 3; i <= Math.sqrt(num); i += 2) {
+        if (num % i === 0) return false;
+      }
+      return true;
+    }
+
+    function getExpressionTopic(expression) {
+      const expr = String(expression || '').trim();
+      if (/\b(?:sin|cos|tan)\s*\(/i.test(expr)) return { query: '三角関数 角度', label: '式に含まれる三角関数' };
+      if (/log[₂₁₀0-9]*\s*\(/i.test(expr) || /\blog\s*\(/i.test(expr)) return { query: '対数 対数関数', label: '式に含まれる対数' };
+      if (/√/.test(expr)) return { query: '平方根 ルート', label: '式に含まれる平方根' };
+      if (/π/.test(expr)) return { query: '円周率 円', label: '式に含まれる円周率' };
+      if (/\^/.test(expr)) return { query: '累乗 指数関数', label: '式に含まれる累乗' };
+      if (/\*/.test(expr) || /×/.test(expr)) return { query: '乗法 掛け算', label: '式の演算から' };
+      if (/\//.test(expr) || /÷/.test(expr)) return { query: '除法 割り算 分数', label: '式の演算から' };
+      if (/[+-]/.test(expr)) return { query: '加法 減法', label: '式の演算から' };
+      return null;
+    }
+
+    function getDateAssociation(number) {
+      if (!Number.isInteger(number) || number < 1 || number > 31) return null;
+      let month;
+      const day = number;
+      if (number <= 12) {
+        month = number;
+      } else {
+        const today = new Date();
+        const year = today.getFullYear();
+        const startMonth = today.getMonth();
+        month = null;
+        for (let offset = 0; offset < 12; offset++) {
+          const candidateMonth = (startMonth + offset) % 12;
+          const candidateYear = year + Math.floor((startMonth + offset) / 12);
+          const daysInMonth = new Date(candidateYear, candidateMonth + 1, 0).getDate();
+          if (day <= daysInMonth) {
+            month = candidateMonth + 1;
+            break;
+          }
+        }
+        if (month === null) return null;
+      }
+      return { text: `${month}月${day}日`, query: `${month}月${day}日 記念日 出来事` };
+    }
+
+    function getDayOfYearAssociation(number) {
+      if (!Number.isInteger(number) || number < 32 || number > 366) return null;
+      const year = number === 366 ? 2024 : 2023;
+      const date = new Date(year, 0, number);
+      const text = `${date.getMonth() + 1}月${date.getDate()}日`;
+      return { text, query: `${text} 記念日 出来事` };
+    }
+
+    function buildWikiSearchTopics(expression, resultValue) {
+      const value = Number(resultValue);
+      const absoluteValue = Math.abs(value);
+      const isInteger = Number.isInteger(value);
+      const integerValue = Number.isFinite(absoluteValue) ? Math.floor(absoluteValue) : 0;
+      const decimalDigits = String(Number.isFinite(absoluteValue) ? absoluteValue : 0)
+        .replace('.', '').replace(/^0+/, '');
+      const numberSeed = isInteger ? integerValue : (Number(decimalDigits) || integerValue);
+      const candidates = [];
+      const seenQueries = new Set();
+      const add = (query, label) => {
+        const normalized = String(query || '').trim().replace(/\s+/g, ' ');
+        if (!normalized || seenQueries.has(normalized)) return;
+        seenQueries.add(normalized);
+        candidates.push({ query: normalized, label: label || `「${normalized}」からの連想` });
+      };
+
+      // 式に固有の概念も候補に加えるが、必ず表示する枠にはしない。
+      const expressionTopic = getExpressionTopic(expression);
+      if (expressionTopic) add(expressionTopic.query, expressionTopic.label);
+
+      // 数字そのもの、読み、関連する文化・歴史・身近な言葉を候補として追加。
+      if (isInteger && integerValue <= 9999) {
+        add(`${integerValue} 数字`, `数字「${integerValue}」からの連想`);
+        add(`${integerValue} 漢数字`, '数字の表記・読み方');
+      } else {
+        add(`${formatNumber(value)} 小数`, `数値「${formatNumber(value)}」からの連想`);
+      }
+
+      const numberIdeas = NUMBER_ASSOCIATIONS[numberSeed] || [];
+      numberIdeas.forEach(idea => add(idea, `関連語：${idea}`));
+
+      if (numberSeed >= 1 && numberSeed < ELEMENT_NAMES_JA.length) {
+        add(ELEMENT_NAMES_JA[numberSeed], `原子番号 ${numberSeed} の元素`);
+      }
+
+      if (isInteger && integerValue >= 1000 && integerValue <= 2100) {
+        add(`${integerValue}年`, `${integerValue}年の出来事・人物`);
+        add(`${integerValue}年 歴史`, `${integerValue}年の歴史`);
+      }
+
+      let calendarSeed = numberSeed;
+      if (calendarSeed > 366 && calendarSeed <= 2100) calendarSeed = calendarSeed % 100;
+      else if (calendarSeed > 366) calendarSeed = ((calendarSeed - 1) % 366) + 1;
+      const dateAssociation = getDateAssociation(calendarSeed) || getDayOfYearAssociation(calendarSeed);
+      if (dateAssociation) add(dateAssociation.query, `日付：${dateAssociation.text}`);
+
+      // 数値の性質も、候補のひとつとして混ぜる。
+      if (isInteger && integerValue >= 2 && integerValue <= 100000 && isPrimeNumber(integerValue)) {
+        add('素数', '数の性質：素数');
+      }
+      if (isInteger && integerValue > 1 && Number.isInteger(Math.sqrt(integerValue))) {
+        add('平方数 完全平方数', '数の性質：平方数');
+      }
+      if (isInteger && integerValue > 0 && (integerValue & (integerValue - 1)) === 0) {
+        add('2の累乗 コンピュータ', '数字とコンピュータ');
+      }
+      if (value < 0) add('負の数 マイナス', '負の数からの連想');
+      if (!isInteger) add('小数 分数 比率', '小数・分数からの連想');
+
+      // 選ぶ検索語自体にも固定の3ジャンルを設けず、候補を混ぜてから検索する。
+      return shuffleArray(candidates).slice(0, 10);
+    }
+
+    async function searchWikiPages(searchQuery) {
+      const apiUrl = new URL('https://ja.wikipedia.org/w/api.php');
+      apiUrl.search = new URLSearchParams({
+        action: 'query',
+        generator: 'search',
+        gsrsearch: searchQuery,
+        gsrnamespace: '0',
+        gsrlimit: '12',
+        prop: 'extracts|info',
+        exintro: '1',
+        explaintext: '1',
+        exchars: '1400',
+        inprop: 'url',
+        format: 'json',
+        origin: '*'
+      }).toString();
+
+      const response = await fetch(apiUrl.toString(), { headers: { 'Accept': 'application/json' } });
+      if (!response.ok) throw new Error(`Wikipedia API error: ${response.status}`);
+      const data = await response.json();
+      const pages = data && data.query && data.query.pages;
+      return pages
+        ? Object.values(pages).filter(page => page.pageid && page.title && typeof page.extract === 'string' && page.extract.trim())
+        : [];
+    }
+
+    function shortenWikiExtract(extract) {
+      let snippet = String(extract || '').replace(/\s+/g, ' ').trim();
+      if (snippet.length > 360) {
+        const shortened = snippet.slice(0, 360);
+        const sentenceEnd = Math.max(shortened.lastIndexOf('。'), shortened.lastIndexOf('！'), shortened.lastIndexOf('？'));
+        snippet = sentenceEnd > 180 ? shortened.slice(0, sentenceEnd + 1) : shortened.trimEnd() + '…';
+      }
+      return snippet;
+    }
+
+    async function loadWikiTrivia(topics = currentWikiTopics) {
+      const loading = document.getElementById('wikiLoading');
+      const idle = document.getElementById('wikiIdle');
+      const content = document.getElementById('wikiContent');
+      const error = document.getElementById('wikiError');
+      const refreshButton = document.getElementById('refreshWikiBtn');
+      const topicLabelElement = document.getElementById('wikiTopicLabel');
+
+      if (!topics || !topics.length || getActiveTab().isBaseMode) return;
+      currentWikiTopics = topics;
+      const requestId = ++wikiRequestId;
+      wikiPanelView = 'loading';
+
+      loading.classList.remove('hidden');
+      idle.classList.add('hidden');
+      content.classList.add('hidden');
+      error.classList.add('hidden');
+      loading.textContent = '計算結果に関連する記事を幅広く検索し、無作為に3件選んでいます…';
+      topicLabelElement.textContent = `計算結果「${topics.resultLabel || '今回の数値'}」から連想した記事を検索中`;
+      refreshButton.disabled = true;
+
+      const results = await Promise.all(topics.map(async topic => {
+        try {
+          let pages = await searchWikiPages(topic.query);
+          if (!pages.length) {
+            const fallbackQuery = topic.query.split(/\s+/).filter(Boolean)[0];
+            if (fallbackQuery && fallbackQuery !== topic.query) pages = await searchWikiPages(fallbackQuery);
+          }
+          return pages.map(page => ({ page, topic }));
+        } catch (err) {
+          return [];
+        }
+      }));
+
+      if (requestId !== wikiRequestId) return;
+
+      // 複数の関連語で得た検索結果をひとつの候補群にまとめ、記事IDで重複を除外する。
+      const pageMap = new Map();
+      results.flat().forEach(item => {
+        const id = String(item.page.pageid);
+        if (!pageMap.has(id)) pageMap.set(id, item);
+      });
+      let allCandidates = shuffleArray([...pageMap.values()]);
+
+      // 関連語で3件に届かなかった場合は、計算結果そのものでも追加検索して候補を補う。
+      if (allCandidates.length < 3) {
+        try {
+          const fallbackPages = await searchWikiPages(String(topics.resultLabel || '').trim());
+          fallbackPages.forEach(page => {
+            const id = String(page.pageid);
+            if (!pageMap.has(id)) pageMap.set(id, { page, topic: { label: `計算結果「${topics.resultLabel}」` } });
+          });
+          allCandidates = shuffleArray([...pageMap.values()]);
+        } catch (err) {
+          // 追加検索に失敗しても、最初に得られた候補はそのまま表示する。
+        }
+      }
+
+      const freshCandidates = allCandidates.filter(item => !lastWikiPageIds.has(String(item.page.pageid)));
+      const candidatePool = freshCandidates.length >= 3 ? freshCandidates : allCandidates;
+      const selected = candidatePool.slice(0, 3);
+
+      for (let index = 0; index < 3; index++) {
+        const card = document.querySelectorAll('#wikiContent .wiki-card')[index];
+        const topicBadge = document.getElementById(`wikiTopic${index}`);
+        const titleElement = document.getElementById(`wikiTitle${index}`);
+        const extractElement = document.getElementById(`wikiExtract${index}`);
+        const linkElement = document.getElementById(`wikiLink${index}`);
+        const item = selected[index];
+
+        if (item) {
+          const page = item.page;
+          card.classList.remove('hidden');
+          topicBadge.textContent = item.topic.label;
+          titleElement.textContent = page.title;
+          extractElement.textContent = shortenWikiExtract(page.extract);
+          linkElement.href = page.fullurl || `https://ja.wikipedia.org/wiki/${encodeURIComponent(page.title.replace(/ /g, '_'))}`;
+          linkElement.textContent = 'Wikipediaで続きを読む ↗';
+          lastWikiPageIds.add(String(page.pageid));
+        } else {
+          card.classList.add('hidden');
+        }
+      }
+
+      if (requestId !== wikiRequestId) return;
+      loading.classList.add('hidden');
+      content.classList.remove('hidden');
+      if (selected.length === 0) {
+        wikiPanelView = 'error';
+        error.classList.remove('hidden');
+        document.getElementById('wikiFallbackLink').href = `https://ja.wikipedia.org/w/index.php?search=${encodeURIComponent(topics.map(topic => topic.query).join(' '))}`;
+      } else {
+        wikiPanelView = 'content';
+        topicLabelElement.textContent = `計算結果「${topics.resultLabel || '今回の数値'}」から、関連する記事を無作為に${selected.length}件表示中`;
+      }
+      refreshButton.disabled = false;
+    }
+
+    // ==========================================
+    // 10. イベントリスナー & キーボードバインディング
+    // ==========================================
+    function initEventListeners() {
+      // Wikipedia雑学の再取得
+      document.getElementById('refreshWikiBtn').addEventListener('click', () => loadWikiTrivia());
+
+      // タブ一覧を左右へスクロール（マウス操作でも4つ目以降へ移動可能）
+      document.getElementById('scrollTabsLeftBtn').addEventListener('click', () => scrollTabList(-1));
+      document.getElementById('scrollTabsRightBtn').addEventListener('click', () => scrollTabList(1));
+      document.getElementById('tabsList').addEventListener('scroll', updateTabScrollButtons);
+      document.getElementById('tabsList').addEventListener('wheel', (event) => {
+        if (Math.abs(event.deltaY) > Math.abs(event.deltaX)) {
+          event.preventDefault();
+          document.getElementById('tabsList').scrollLeft += event.deltaY;
+        }
+      }, { passive: false });
+
+      // ライト/ダークモード切替
+      document.getElementById('lightModeBtn').addEventListener('click', () => applyTheme('light'));
+      document.getElementById('darkModeBtn').addEventListener('click', () => applyTheme('dark'));
+
+      // 履歴トグル & クリア
+      document.getElementById('toggleHistoryBtn').addEventListener('click', () => {
+        document.getElementById('historyPanel').classList.toggle('hidden');
+      });
+      document.getElementById('clearHistoryBtn').addEventListener('click', () => {
+        state.history = [];
+        savePersistentData();
+        renderHistory();
+      });
+
+      // タブ操作
+      document.getElementById('addTabBtn').addEventListener('click', addNewTab);
+      document.getElementById('renameActiveTabBtn').addEventListener('click', () => openRenameModal(state.activeTabId));
+      document.getElementById('cancelRenameTabBtn').addEventListener('click', () => {
+        document.getElementById('renameTabModal').classList.add('hidden');
+      });
+      document.getElementById('confirmRenameTabBtn').addEventListener('click', confirmRenameTab);
+      document.getElementById('renameTabInput').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') confirmRenameTab();
+        if (e.key === 'Escape') document.getElementById('renameTabModal').classList.add('hidden');
+      });
+
+      // カーソル移動ボタン
+      document.getElementById('cursorHomeBtn').addEventListener('click', () => setCursorPosition(0));
+      document.getElementById('cursorLeftBtn').addEventListener('click', () => moveCursor(-1));
+      document.getElementById('cursorRightBtn').addEventListener('click', () => moveCursor(1));
+      document.getElementById('cursorEndBtn').addEventListener('click', () => setCursorPosition(getActiveTab().expr.length));
+
+      // 式ディスプレイの余白クリック時は末尾へカーソル移動
+      document.getElementById('expressionViewport').addEventListener('click', () => {
+        setCursorPosition(getActiveTab().expr.length);
+      });
+
+      // 基数変換モード切替 & 2,8,10,16ボタン
+      document.getElementById('toggleBaseModeBtn').addEventListener('click', toggleBaseMode);
+      document.querySelectorAll('.radix-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          handleRadixButtonClick(Number(btn.dataset.radix));
+        });
+      });
+
+      // 数字・演算子・定数ボタン
+      document.querySelectorAll('[data-insert]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          insertAtCursor(btn.dataset.insert, 0);
+        });
+      });
+
+      // 関数ボタン（括弧を挿入し、カーソルを括弧の中へ移動）
+      document.querySelectorAll('[data-func]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          insertAtCursor(btn.dataset.func, -1);
+        });
+      });
+
+      // DEL, AC, =
+      document.getElementById('delBtn').addEventListener('click', deleteBeforeCursor);
+      document.getElementById('acBtn').addEventListener('click', clearAll);
+      document.getElementById('equalsBtn').addEventListener('click', executeCalculation);
+
+      // 結果コピーボタン
+      document.getElementById('copyResultBtn').addEventListener('click', () => {
+        const tab = getActiveTab();
+        const text = String(tab.result).replace(/^10進換算:\s*/, '').replace(/\s*\(\d+進数\)$/, '');
+        const tempInput = document.createElement('input');
+        tempInput.value = text;
+        document.body.appendChild(tempInput);
+        tempInput.select();
+        document.execCommand('copy');
+        document.body.removeChild(tempInput);
+
+        const btn = document.getElementById('copyResultBtn');
+        const orig = btn.textContent;
+        btn.textContent = 'コピー済!';
+        setTimeout(() => (btn.textContent = orig), 1200);
+      });
+
+      // 公式モーダル関連
+      document.getElementById('openFormulaModalBtn').addEventListener('click', () => {
+        renderFormulaModal();
+        document.getElementById('formulaModal').classList.remove('hidden');
+      });
+      document.getElementById('closeFormulaModalBtn').addEventListener('click', () => {
+        document.getElementById('formulaModal').classList.add('hidden');
+      });
+      document.getElementById('saveNewFormulaBtn').addEventListener('click', saveNewFormula);
+      document.getElementById('applyFormulaInsertBtn').addEventListener('click', () => applySelectedFormula(false));
+      document.getElementById('applyFormulaCalcBtn').addEventListener('click', () => applySelectedFormula(true));
+
+      // キーボード完全対応
+      document.addEventListener('keydown', (e) => {
+        // inputやtextareaにフォーカスがある場合は電卓ショートカットを無効化
+        const tag = document.activeElement ? document.activeElement.tagName.toLowerCase() : '';
+        if (tag === 'input' || tag === 'textarea') return;
+
+        // モーダルが開いている時はESCで閉じる
+        const formulaModal = document.getElementById('formulaModal');
+        const renameModal = document.getElementById('renameTabModal');
+        if (!formulaModal.classList.contains('hidden')) {
+          if (e.key === 'Escape') formulaModal.classList.add('hidden');
+          return;
+        }
+        if (!renameModal.classList.contains('hidden')) {
+          if (e.key === 'Escape') renameModal.classList.add('hidden');
+          return;
+        }
+
+        const key = e.key;
+
+        // 数字 0-9
+        if (/^[0-9]$/.test(key)) {
+          e.preventDefault();
+          insertAtCursor(key, 0);
+          return;
+        }
+
+        // 16進数モード時の A-F
+        const tab = getActiveTab();
+        if (tab.isBaseMode && tab.currentRadix === 16 && /^[a-fA-F]$/.test(key)) {
+          e.preventDefault();
+          insertAtCursor(key.toUpperCase(), 0);
+          return;
+        }
+
+        // 演算子・括弧・小数点・累乗
+        if (['+', '-', '*', '/', '(', ')', '.', '^'].includes(key)) {
+          e.preventDefault();
+          insertAtCursor(key, 0);
+          return;
+        }
+
+        // Backspace -> DEL
+        if (key === 'Backspace') {
+          e.preventDefault();
+          deleteBeforeCursor();
+          return;
+        }
+
+        // Delete -> カーソル後ろ削除
+        if (key === 'Delete') {
+          e.preventDefault();
+          deleteAfterCursor();
+          return;
+        }
+
+        // 左右矢印キー -> カーソル移動
+        if (key === 'ArrowLeft') {
+          e.preventDefault();
+          moveCursor(-1);
+          return;
+        }
+        if (key === 'ArrowRight') {
+          e.preventDefault();
+          moveCursor(1);
+          return;
+        }
+
+        // Home / End
+        if (key === 'Home') {
+          e.preventDefault();
+          setCursorPosition(0);
+          return;
+        }
+        if (key === 'End') {
+          e.preventDefault();
+          setCursorPosition(getActiveTab().expr.length);
+          return;
+        }
+
+        // Enter / = -> 計算実行
+        if (key === 'Enter' || key === '=') {
+          e.preventDefault();
+          executeCalculation();
+          return;
+        }
+
+        // Escape -> AC
+        if (key === 'Escape') {
+          e.preventDefault();
+          clearAll();
+          return;
+        }
+      });
+    }
+
+    // 初期化実行
+    window.addEventListener('DOMContentLoaded', () => {
+      loadSavedData();
+      applyTheme(state.theme);
+      initEventListeners();
+      renderAll();
+    });
+  </script>
+</body>
+</html>

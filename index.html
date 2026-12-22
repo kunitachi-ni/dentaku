@@ -2109,49 +2109,49 @@
         }
         
         //根号√
-        if (key.toLowerCase() === 'r') {
+        if (key.toLowerCase() === 'r' && !e.ctrlKey) {
           e.preventDefault();
           insertAtCursor('√');
           return;
        }
 
         // 円周率π
-        if (key.toLowerCase() === 'p') {
+        if (key.toLowerCase() === 'p' && !e.ctrlKey) {
           e.preventDefault();
           insertAtCursor('π');
           return;
        }
 
         // 正弦sin
-        if (key.toLowerCase() === 's') {
+        if (key.toLowerCase() === 's' && !e.ctrlKey) {
           e.preventDefault();
           insertAtCursor('sin()', -1);
           return;
        }
 
         // 余弦cos
-        if (key.toLowerCase() === 'c') {
+        if (key.toLowerCase() === 'c' && !e.ctrlKey) {
           e.preventDefault();
           insertAtCursor('cos()', -1);
           return;
        }
 
         // 正接tan
-        if (key.toLowerCase() === 't') {
+        if (key.toLowerCase() === 't' && !e.ctrlKey) {
           e.preventDefault();
           insertAtCursor('tan()', -1);
           return;
        }
 
         //log2
-        if (e.shiftKey && e.code === 'Digit2') {
+        if (e.shiftKey && e.code === 'Digit2' && !e.ctrlKey) {
           e.preventDefault();
           insertAtCursor('log₂()', -1);
           return;
         }
 
         //log10
-        if (e.shiftKey && e.code === 'Digit0') {
+        if (e.shiftKey && e.code === 'Digit0' && !e.ctrlKey) {
           e.preventDefault();
           insertAtCursor('log₁₀()', -1);
           return;

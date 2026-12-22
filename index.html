@@ -302,7 +302,8 @@
 
     <!-- フッターヒント -->
     <div class="bg-slate-50 dark:bg-neutral-950 px-4 py-2 border-t border-slate-200 dark:border-neutral-900 text-[11px] text-slate-400 dark:text-neutral-500 flex flex-wrap justify-between gap-1">
-      <span>⌨️ キーボード対応: 0-9, + - * /, Enter(=), Backspace(DEL), ← →</span>
+      <span>⌨️ キーボード対応: 0-9, + - * / () . ^ !, s(sin), c(cos), t(tan), p(π), r(√),<br>
+            　　　　　　　　　 Shift2(Log₂), Shift0(Log₁₀), Enter(=), Backspace(DEL), ← →</span>
       <span>📐 sin/cos/tanは度数法・括弧内π=180・小数第4位丸め</span>
     </div>
 
@@ -2026,10 +2027,16 @@
         });
       });
 
-      // 数字・演算子・定数ボタン
       document.querySelectorAll('[data-insert]').forEach(btn => {
-        btn.addEventListener('click', () => {
-          insertAtCursor(btn.dataset.insert, 0);
+        btn.addEventListener('click', (e) => {
+          let val = btn.dataset.insert;
+
+          // 値が半角数字1桁(0〜9) かつ Altキーが押されている場合
+         if (/^[0-9]$/.test(val) && e.altKey) {
+           val = String.fromCharCode(0x2080 + Number(val));
+          }
+
+         insertAtCursor(val, 0);
         });
       });
 
@@ -2095,11 +2102,62 @@
         const key = e.key;
 
         // 数字 0-9
-        if (/^[0-9]$/.test(key)) {
+        if (/^[0-9]$/.test(key) && !e.shiftKey) {
           e.preventDefault();
           insertAtCursor(key, 0);
           return;
         }
+        
+        //根号√
+        if (key.toLowerCase() === 'r') {
+          e.preventDefault();
+          insertAtCursor('√');
+          return;
+       }
+
+        // 円周率π
+        if (key.toLowerCase() === 'p') {
+          e.preventDefault();
+          insertAtCursor('π');
+          return;
+       }
+
+        // 正弦sin
+        if (key.toLowerCase() === 's') {
+          e.preventDefault();
+          insertAtCursor('sin()', -1);
+          return;
+       }
+
+        // 余弦cos
+        if (key.toLowerCase() === 'c') {
+          e.preventDefault();
+          insertAtCursor('cos()', -1);
+          return;
+       }
+
+        // 正接tan
+        if (key.toLowerCase() === 't') {
+          e.preventDefault();
+          insertAtCursor('tan()', -1);
+          return;
+       }
+
+        //log2
+        if (e.shiftKey && e.code === 'Digit2') {
+          e.preventDefault();
+          insertAtCursor('log₂()', -1);
+          return;
+        }
+
+        //log10
+        if (e.shiftKey && e.code === 'Digit0') {
+          e.preventDefault();
+          insertAtCursor('log₁₀()', -1);
+          return;
+        }
+
+
 
         // 16進数モード時の A-F
         const tab = getActiveTab();
@@ -2109,8 +2167,8 @@
           return;
         }
 
-        // 演算子・括弧・小数点・累乗
-        if (['+', '-', '*', '/', '(', ')', '.', '^'].includes(key)) {
+        // 演算子・括弧・小数点・累乗・階乗
+        if (['+', '-', '*', '/', '(', ')', '.', '^', '!'].includes(key)) {
           e.preventDefault();
           insertAtCursor(key, 0);
           return;
